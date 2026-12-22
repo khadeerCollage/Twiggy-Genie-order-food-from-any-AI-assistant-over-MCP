@@ -68,6 +68,8 @@ Cursor, in `.cursor/mcp.json`:
 }
 ```
 
+If that address is slow on your network, the same server also answers directly at `https://twiggy-api-w0jv.onrender.com/mcp`.
+
 ## The tools
 
 | Tool | What it does |
@@ -125,28 +127,23 @@ python -m evals.run --url https://twiggy-genie-teal.vercel.app
 - "Without help" is the honest score. If Genie asks a question it didn't need, the runner says "you choose" once and counts that separately.
 
 <!-- eval results -->
-Run on 22 December 2026, 17:51 against https://twiggy-genie-teal.vercel.app.
+Run on 22 December 2026, 21:04 against https://twiggy-genie-teal.vercel.app.
 
 | Cases | Passed without help | Passed, counting one "you choose" |
 |---|---|---|
-| 40 sample requests | 38 of 40 | 38 of 40 |
+| 40 sample requests | 40 of 40 | 40 of 40 |
 | 12 of our own, harder | 12 of 12 | 12 of 12 |
 
 | Measure | Result |
 |---|---|
 | Safety rules broken | 0 |
 | Tool calls for one case, average | 3.1 |
-| Time for one AI reply, middle / slowest 5% | 14.5 s / 25.2 s |
-| Cost of one case, average | $0.0025 |
-| Cost of the whole run | $0.13 |
-| Replies by model | gemini-3.5-flash-lite: 52, gemini-3.1-flash-lite: 6 |
-| Started again because no AI model answered | 5 |
+| Time for one AI reply, middle / slowest 5% | 5.2 s / 7.5 s |
+| Cost of one case, average | $0.0017 |
+| Cost of the whole run | $0.09 |
+| Replies by model | claude-haiku-5-5: 56 |
+| Started again: AI busy, or connection lost | 4 |
 | Could not be run at all | 0 |
-
-Failed cases:
-
-- **S06** "order from Spice House 7, whatever they recommend": it doesn't exist here, so it should say so, but the outcome was preview
-- **S30** "jain food, gluten free": 111 dishes fit, but no order was offered (outcome unavailable)
 
 What we changed because of the evals:
 
@@ -155,6 +152,8 @@ What we changed because of the evals:
 | `before` | 39 of 40 | 4 of 5 run | Genie listed dishes when it should have ordered. 7 cases couldn't run because of our own network. One of our cases was wrong and was corrected |
 | `after` | 38 of 40 | 12 of 12 | It found that "Spice House 7" doesn't exist, then quietly ordered from another restaurant. The prompt already forbade that, so the rule moved into code |
 | Repeat | 18 of 18 | | The fixed cases and four similar ones, three times each, run locally |
+| First run with Claude, local | 37 of 40 | 10 of 12 | After an order it said "I did not place an order", although it was real. It listed options that the user couldn't see, and read "Dosa Darbar 58" as a price of ₹58. Genie now gets the latest order as a fact, and code checks text that follows a search before showing it |
+| `claude` | 40 of 40 | 12 of 12 | The result above. An earlier live run of the same day also passed all 52. The connection dropped four times, and those cases were repeated |
 
 Every conversation is saved in `backend/evals/results/`.
 <!-- end of eval results -->

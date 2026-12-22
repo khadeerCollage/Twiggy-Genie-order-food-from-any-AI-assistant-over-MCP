@@ -93,6 +93,17 @@ sequenceDiagram
 2. `ask_user` is a tool, so code can see that a question was asked. In the next turn that tool is taken away, so Genie can't ask twice in a row.
 3. A turn always ends in one known way: a question, a preview, "not available" with real alternatives, an order, or information.
 4. A turn has at most 8 AI calls and 75 seconds.
+5. After a search, code reads the AI's text before the user does. If it ends with "here are some options" and shows none, it is sent back once to finish properly.
+
+## When something fails
+
+| Failure | What happens |
+|---|---|
+| Claude is busy, slow, out of credit or declines | The same turn continues with Gemini, then with a second Gemini model |
+| No AI answers at all | Genie says so. Search, cart and ordering on the website still work |
+| The browser's connection dies in the middle of a reply | The reply is finished and saved on the server. After 12 silent seconds the browser fetches it |
+| The database connection is lost | It is opened again. If that fails, the user gets a clear message (503) |
+| The server restarts during a delivery | Nothing is lost, because the status is calculated from the time of the order |
 
 ## Data model
 
