@@ -1,5 +1,6 @@
 """Search restaurants and dishes, and show a menu."""
 
+import re
 from collections.abc import Callable
 from difflib import get_close_matches
 from typing import Literal
@@ -12,7 +13,7 @@ from app.schemas import DishOut, MenuDish, MenuResult, RestaurantHit, Restaurant
 from app.services.errors import Refusal
 from app.services.eta import eta_minutes
 from app.services.guardrails import FoodRules, allergen_problem, diet_problem, problems_with, strictest
-from app.services.normalise import words_of
+from app.services.normalise import normalise_allergens, words_of
 
 CUISINES = ("Biryani", "Chinese", "Desserts", "Healthy", "North Indian", "Seafood", "South Indian", "Street Food")
 DISHES_PER_RESTAURANT = 3
@@ -99,10 +100,18 @@ EMPTY_WORDS = set(
 )
 
 
+ALLERGEN_FREE = re.compile(r"\b(?:(tree|shell)[ -])?(\w+)[ -]free\b", re.IGNORECASE)
+
+
 def read_wishes(query: str) -> tuple[str, dict]:
     """Split "spicy paneer dinner" into the words to look for ("paneer") and filters (min_spice 3)."""
-    words = [SAME_AS.get(word, word) for word in words_of(query)]
     filters: dict = {}
+    # "gluten free" is an allergy, not a dish name.
+    allergens = [match[0] for match in ALLERGEN_FREE.finditer(query)]
+    if allergens:
+        filters["avoid_allergens"] = normalise_allergens(allergens)
+        query = ALLERGEN_FREE.sub(" ", query)
+    words = [SAME_AS.get(word, word) for word in words_of(query)]
     for word in words:
         filters |= WISHES.get(word, {})
     return " ".join(word for word in words if word not in WISHES and word not in EMPTY_WORDS), filters
@@ -171,6 +180,7 @@ async def search(
             min_spice = wishes.get("min_spice") if min_spice is None else min_spice
             max_spice = wishes.get("max_spice") if max_spice is None else max_spice
             sort_by = wishes.get("sort_by", sort_by)
+            avoid_allergens = [*avoid_allergens, *wishes.get("avoid_allergens", [])]
             diet = strictest(diet, wishes.get("diet")) if diet or "diet" in wishes else None
         rows = matched or match_restaurant(rows, query)
 

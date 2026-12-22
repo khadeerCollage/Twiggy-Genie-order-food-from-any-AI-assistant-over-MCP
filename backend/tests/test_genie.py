@@ -177,6 +177,23 @@ def test_the_ai_is_told_to_order_instead_of_listing(talk, ai):
     assert talk().say("show me dosas", [SEARCH], [offer], [offer]).outcome == "unavailable"
 
 
+def test_the_ai_cannot_quietly_swap_what_was_asked_for(talk, ai):
+    """Eval case S06: the restaurant didn't exist, so it ordered from another one."""
+    user = talk()
+    offer = ("offer_alternatives", {"message": "No such dish here.", "dish_ids": ["D0001"]})
+    assert user.say("paneer biryani", [NOTHING], [SEARCH], [ADD], [offer]).outcome == "unavailable"
+    assert "don't swap it quietly" in ai.seen[3][0][-1]["content"] and user.cart() == {}
+    # A badly worded first search is fine: the AI can insist.
+    assert user.say("masala dosa", [NOTHING], [SEARCH], [ADD], [ADD], [PREVIEW]).outcome == "preview"
+    assert user.cart() == {"D0001": 1}
+
+
+def test_the_same_dish_is_not_added_twice_by_a_confused_ai(talk):
+    user = talk()
+    user.say("masala dosa", [NOTHING], [ADD], [ADD], [ADD], [PREVIEW])
+    assert user.cart() == {"D0001": 1}
+
+
 def test_an_allergy_is_kept_even_if_the_ai_ignores_it(talk):
     user = talk()
     lemon_rice = ("add_to_cart", {"dish_id": "D0010"})

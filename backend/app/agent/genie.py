@@ -48,6 +48,8 @@ class Genie:
         self.last_offer: str | None = None
         self.something_missing = False  # a search found nothing, or a tool refused
         self.told_to_order = False
+        self.told_to_be_open = False
+        self.objected = False
         self.dishes: dict[str, dict] = {}  # safe dishes the tools returned in this turn
         self.price_limit: int | None = None
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
@@ -126,15 +128,16 @@ class Genie:
             calls = sorted(reply.tool_calls, key=lambda call: call["function"]["name"] == "preview_order")
             asked = [(call["function"]["name"], call["function"]["arguments"]) for call in calls]
             for call in calls:
-                # offer_alternatives may be repeated: that is how the AI insists on a list.
-                if asked == previous_calls and call["function"]["name"] != "offer_alternatives":
+                if asked == previous_calls:
                     result = "You just made exactly this call. Use the earlier result, or do something else."
                 else:
                     result = await self.run_call(call)
                 if self.outcome != "info":
                     return
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
-            previous_calls = asked
+            # Right after one of our objections the AI may insist with the same call.
+            previous_calls = None if self.objected else asked
+            self.objected = False
 
     async def ask_model(self, messages: list[dict], tools: list[dict]) -> Reply:
         self.stats["model_calls"] += 1
@@ -186,6 +189,15 @@ class Genie:
             return "You can't place orders. Call preview_order, and the system will ask the user."
         if name == "preview_order":
             return await self.preview()
+        if name == "add_to_cart" and self.something_missing and not self.told_to_be_open:
+            # In the evals the AI found that a restaurant doesn't exist, then
+            # ordered from another one without a word. We object once.
+            self.told_to_be_open = self.objected = True
+            return (
+                "Not added. An earlier search in this turn found nothing. If this is not exactly what the user asked "
+                "for, don't swap it quietly: call offer_alternatives and say what doesn't exist. Only if this dish is "
+                "exactly what they asked for, call add_to_cart again."
+            )
         _, result = await self.use_tool(name, arguments)
         return result
 
@@ -240,7 +252,7 @@ class Genie:
         if wanted and not self.something_missing and not self.told_to_order:
             # The evals showed the AI listing dishes when it should have ordered.
             # We object once. If the user really asked for a list, it can insist.
-            self.told_to_order = True
+            self.told_to_order = self.objected = True
             return (
                 "Nothing was unavailable: your search found these dishes. Pick the best one yourself, call add_to_cart "
                 "and then preview_order. Only if the user asked to see a list, call offer_alternatives again."
