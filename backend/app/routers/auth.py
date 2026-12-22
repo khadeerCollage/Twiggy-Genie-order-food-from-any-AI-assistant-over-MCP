@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from app.deps import SESSION_COOKIE, CurrentUser, Db, request_token
+from app.deps import SESSION_COOKIE, CurrentUser, Db, PeopleOnly, request_token
 from app.models import Token, User
 from app.schemas import LogIn, Profile, SignUp, TokenOut
 from app.services.rate_limit import RateLimit, client_address
@@ -19,7 +19,10 @@ SESSION_LENGTH = timedelta(days=30)
 MCP_TOKEN_LENGTH = timedelta(days=90)
 
 signup_limit = RateLimit(limit=20, seconds=60)
+guest_limit = RateLimit(limit=60, seconds=60)  # many judges may share one address
 login_limit = RateLimit(limit=10, seconds=60)
+# The address can be faked by calling Render directly, so the account itself is limited too.
+account_limit = RateLimit(limit=30, seconds=60)
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -52,7 +55,7 @@ async def sign_up(body: SignUp, request: Request, response: Response, db: Db) ->
 @router.post("/auth/guest", status_code=201)
 async def try_as_guest(request: Request, response: Response, db: Db) -> Profile:
     """An account without an email, so anyone can try Genie with one click."""
-    signup_limit.check(client_address(request))
+    guest_limit.check(client_address(request))
     user = add_user(db, name="Guest", address="City centre", city="Bengaluru", diet="veg", allergens=[], budget=None)
     await add_cart(db, user)
     token = await issue_token(db, user.id, "session", SESSION_LENGTH)
@@ -64,6 +67,7 @@ async def try_as_guest(request: Request, response: Response, db: Db) -> Profile:
 @router.post("/auth/login")
 async def log_in(body: LogIn, request: Request, response: Response, db: Db) -> Profile:
     login_limit.check(f"{client_address(request)} {body.email}")
+    account_limit.check(body.email)
     user = await db.scalar(select(User).where(User.email == body.email))
     if not await password_matches(user.password_hash if user else None, body.password):
         raise HTTPException(401, "Wrong email or password.")
@@ -82,7 +86,7 @@ async def log_out(request: Request, response: Response, db: Db) -> None:
     response.delete_cookie(SESSION_COOKIE, httponly=True, secure=True, samesite="lax")
 
 
-@router.post("/mcp-token")
+@router.post("/mcp-token", dependencies=[PeopleOnly])
 async def create_mcp_token(user: CurrentUser, db: Db) -> TokenOut:
     """Make a token for Claude, Cursor and so on. It replaces the previous one."""
     await db.execute(delete(Token).where(Token.user_id == user.id, Token.kind == "mcp"))

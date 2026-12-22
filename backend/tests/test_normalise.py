@@ -27,6 +27,22 @@ from app.services.normalise import normalise_allergens, normalise_city, normalis
         (["seafood"], ["fish", "shellfish"]),
         (["sesame"], ["sesame"]),
         (["coconut"], ["coconut"]),  # contains "nut" but isn't one
+        # One entry that names several. The first of these once lost the peanut.
+        (["peanut, dairy"], ["dairy", "peanut"]),
+        (["tree nuts, peanuts"], ["peanut", "tree_nut"]),
+        (["fish and shellfish"], ["fish", "shellfish"]),
+        (["sesame and peanut"], ["peanut", "sesame"]),
+        (["milk/eggs", "soy|wheat"], ["dairy", "egg", "gluten", "soy"]),
+        (["peanut&soy"], ["peanut", "soy"]),
+        (["peanuts:"], ["peanut"]),
+        (["peanuts?"], ["peanut"]),
+        (["TreeNuts"], ["tree_nut"]),
+        (["crustaceans"], ["shellfish"]),
+        (["cashewnuts"], ["tree_nut"]),
+        (["anda", "doodh"], ["dairy", "egg"]),
+        (["severe peanut allergy"], ["peanut"]),
+        (["no known allergies"], []),
+        (["not applicable"], []),
         (["none"], []),
         (["No allergies"], []),
         (["N/A"], []),
@@ -39,7 +55,7 @@ def test_allergens(given, expected):
     assert normalise_allergens(given) == expected
 
 
-@pytest.mark.parametrize("bad", [5, {"peanut": True}, [1], [None]])
+@pytest.mark.parametrize("bad", [5, {"peanut": True}, [1], [None], ["a\x00"], ["\ud800"], ["x" * 201], ["soy"] * 31])
 def test_allergens_of_the_wrong_type_are_refused(bad):
     with pytest.raises(ValueError):
         normalise_allergens(bad)

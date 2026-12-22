@@ -23,6 +23,7 @@ export function Chat({
   busy,
   loaded,
   waitingForYes,
+  problem,
   onSend,
   onStartOver,
   onCart,
@@ -31,6 +32,7 @@ export function Chat({
   busy: boolean;
   loaded: boolean;
   waitingForYes: boolean;
+  problem: string | null;
   onSend: (text: string) => void;
   onStartOver: () => void;
   onCart: (cart: Cart) => void;
@@ -38,11 +40,13 @@ export function Chat({
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const last = messages[messages.length - 1];
+  // Delivery updates don't count: they must not hide the choices Genie just offered.
+  const last = messages.findLast((message) => message.from !== "update");
 
   const [language, setLanguage] = useState(LANGUAGES[0].code);
   const [readAloud, setReadAloud] = useState(false);
-  const listening = useListening(setDraft);
+  const beforeSpeech = useRef(""); // what was typed before speaking, so speech adds to it
+  const listening = useListening((text) => setDraft(`${beforeSpeech.current} ${text}`.trim()));
   const { supported: canSpeak, speak, silence } = useSpeaking();
   const wasBusy = useRef(false);
 
@@ -58,17 +62,30 @@ export function Chat({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !draft.trim()) return;
-    listening.stop();
-    silence();
-    onSend(draft);
+    if (busy || !loaded || !draft.trim()) return;
+    say(draft);
     setDraft("");
+  }
+
+  /** Send, and keep the keyboard focus in the box: the button that was pressed disappears. */
+  function say(text: string) {
+    listening.cancel();
+    silence();
+    onSend(text);
+    input.current?.focus({ preventScroll: true });
+  }
+
+  function speakOrStop() {
+    if (listening.listening) return listening.stop();
+    silence(); // or the microphone hears Genie
+    beforeSpeech.current = draft;
+    listening.start(language);
   }
 
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
       <div role="log" aria-live="polite" aria-busy={busy} className="min-h-0 flex-1 space-y-5 overflow-y-auto py-2 pr-2">
-        {loaded && messages.length === 0 && <Suggestions onPick={onSend} onCart={onCart} />}
+        {loaded && messages.length === 0 && <Suggestions onPick={say} onCart={onCart} />}
         {messages.length > 0 && (
           <button className="link" disabled={busy} onClick={onStartOver}>
             Start a new chat
@@ -80,12 +97,12 @@ export function Chat({
             message={message}
             working={busy && message === last}
             answerable={!busy && message === last}
-            onSend={onSend}
+            onSend={say}
           />
         ))}
         {waitingForYes && !busy && (
           <div className="flex flex-wrap gap-3">
-            <button className="button" onClick={() => onSend("yes")}>
+            <button className="button" onClick={() => say("yes")}>
               Yes, order it
             </button>
             <button className="button-quiet" onClick={() => input.current?.focus()}>
@@ -115,12 +132,12 @@ export function Chat({
             type="button"
             className={listening.listening ? "button" : "button-quiet"}
             aria-pressed={listening.listening}
-            onClick={() => (listening.listening ? listening.stop() : listening.start(language))}
+            onClick={speakOrStop}
           >
             {listening.listening ? "Stop" : "Speak"}
           </button>
         )}
-        <button className="button" disabled={busy || !draft.trim()}>
+        <button className="button" disabled={busy || !loaded || !draft.trim()}>
           Send
         </button>
       </form>
@@ -156,7 +173,7 @@ export function Chat({
           </label>
         )}
         <span role="status" className="text-chilli">
-          {listening.problem}
+          {listening.problem ?? problem}
         </span>
       </div>
     </section>
@@ -185,7 +202,7 @@ function ChatMessage({
   return (
     <div className="max-w-[60ch] space-y-3">
       {message.steps.length > 0 && <Trace steps={message.steps} />}
-      {message.text && <p className="break-words whitespace-pre-wrap">{message.text}</p>}
+      {message.text && <p className="break-words whitespace-pre-wrap">{plainText(message.text)}</p>}
       {working && !message.text && <p className="text-soft">Genie is working on it…</p>}
       {answerable && message.options.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -206,6 +223,9 @@ function ChatMessage({
     </div>
   );
 }
+
+/** AI models like Markdown stars. We show plain text, so they would only be noise. */
+const plainText = (text: string) => text.replace(/^(\s*)\*\s+/gm, "$1- ").replaceAll("**", "");
 
 /** What Genie did, in plain words, with the real tool call one click away. */
 function Trace({ steps }: { steps: Step[] }) {

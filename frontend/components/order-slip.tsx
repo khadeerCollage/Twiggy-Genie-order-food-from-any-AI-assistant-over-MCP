@@ -8,24 +8,40 @@ import type { Order } from "@/lib/types";
 /** The pink copy: a placed order, followed live. */
 export function OrderSlip({ order, onChange }: { order: Order; onChange: (order: Order) => void }) {
   const [problem, setProblem] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const update = useEffectEvent(onChange);
   const id = order.order_id;
   const finished = isFinished(order);
 
   useEffect(() => {
     if (finished) return;
-    // The browser reconnects by itself if the stream drops.
-    const events = new EventSource(`/api/orders/${id}/events`);
-    events.onmessage = (event) => update(JSON.parse(event.data));
-    return () => events.close();
+    let events: EventSource;
+    let retry: ReturnType<typeof setTimeout>;
+    function follow() {
+      events = new EventSource(`/api/orders/${id}/events`);
+      events.onmessage = (event) => update(JSON.parse(event.data));
+      // The browser reconnects by itself after a dropped stream, but gives up
+      // for good after an error page, for example while the server restarts.
+      events.onerror = () => {
+        if (events.readyState === EventSource.CLOSED) retry = setTimeout(follow, 10_000);
+      };
+    }
+    follow();
+    return () => {
+      clearTimeout(retry);
+      events.close();
+    };
   }, [id, finished]);
 
   async function cancel() {
     setProblem(null);
+    setCancelling(true);
     try {
       onChange(await api<Order>(`/orders/${id}/cancel`, "POST"));
     } catch (error) {
       setProblem(errorText(error));
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -36,7 +52,9 @@ export function OrderSlip({ order, onChange }: { order: Order; onChange: (order:
         <span>Order {id}</span>
         <span>{statusLabel(order)}</span>
       </h2>
-      <p>{order.restaurant_name}</p>
+      <p>
+        {order.restaurant_name}, {new Date(order.placed_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+      </p>
       <ul className="mt-2">
         {order.items.map((item) => (
           <li key={item.dish_id}>
@@ -57,8 +75,9 @@ export function OrderSlip({ order, onChange }: { order: Order; onChange: (order:
           ))}
         </ol>
       )}
+      {!finished && <p className="mt-2 text-sm">This is a demo, so the whole delivery takes only 5 minutes.</p>}
       {order.can_cancel && (
-        <button className="button-quiet mt-4" onClick={cancel}>
+        <button className="button-quiet mt-4" disabled={cancelling} onClick={cancel}>
           Cancel order
         </button>
       )}

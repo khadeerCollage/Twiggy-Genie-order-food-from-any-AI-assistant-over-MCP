@@ -5,10 +5,12 @@ import { VegMark } from "./veg-mark";
 export function DishList<T extends Dish>({
   dishes,
   button,
+  disabled = false,
   onChoose,
 }: {
   dishes: T[];
   button: string;
+  disabled?: boolean;
   onChoose: (dish: T) => void;
 }) {
   return (
@@ -22,7 +24,7 @@ export function DishList<T extends Dish>({
               {dish.restaurant_name}, {dish.eta_minutes} min
             </span>
           </span>
-          <button className="button-quiet" aria-label={`${button}: ${dish.name}`} onClick={() => onChoose(dish)}>
+          <button className="button-quiet" disabled={disabled} aria-label={`${button}: ${dish.name}`} onClick={() => onChoose(dish)}>
             {button}
           </button>
         </li>

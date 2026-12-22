@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app.deps import CurrentUser, Db
+from app.deps import CurrentUser, Db, PeopleOnly
 from app.schemas import AddItem, CartOut, OrderOut, PlaceIn, PlaceOut, PreviewIn, PreviewOut
 from app.db import new_session
 from app.services import cart, orders
@@ -23,7 +23,7 @@ async def add_item(body: AddItem, user: CurrentUser, db: Db) -> CartOut:
     return await cart.add_to_cart(db, user.id, **body.model_dump())
 
 
-@router.delete("/cart/rules")
+@router.delete("/cart/rules", dependencies=[PeopleOnly])
 async def forget_chat_rules(user: CurrentUser, db: Db) -> CartOut:
     """The user removes allergies and diet limits they mentioned in chat."""
     return await cart.clear_chat_rules(db, user.id)

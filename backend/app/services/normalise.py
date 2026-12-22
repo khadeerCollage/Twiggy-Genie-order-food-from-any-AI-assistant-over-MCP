@@ -4,6 +4,7 @@ A misspelt allergy must never be silently ignored, so this file is strict:
 an unknown city or diet is an error, and an unknown allergy is kept, not dropped.
 """
 
+import re
 from typing import Annotated
 
 from pydantic import BeforeValidator
@@ -43,27 +44,38 @@ DIET_ALIASES = {
 KNOWN_ALLERGENS = ("dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut")
 
 ALLERGEN_WORDS = {
-    "dairy": "dairy milk lactose cheese butter ghee curd cream paneer yogurt yoghurt whey casein",
-    "egg": "egg",
-    "gluten": "gluten wheat maida atta rava semolina barley rye celiac coeliac",
-    "peanut": "peanut groundnut",
-    "shellfish": "shellfish prawn shrimp crab lobster",
-    "soy": "soy soya soybean tofu",
-    "tree_nut": "almond cashew walnut pistachio hazelnut pecan badam kaju",
+    "dairy": "dairy milk lactose cheese butter ghee curd cream paneer yogurt yoghurt whey casein buttermilk "
+    "doodh dahi malai khoya mawa chaas lassi",
+    "egg": "egg anda omelette omelet mayonnaise mayo",
+    "gluten": "gluten wheat maida atta rava suji sooji semolina barley rye bread flour celiac coeliac",
+    "peanut": "peanut groundnut moongphali mungfali palli",
+    "shellfish": "shellfish crustacean prawn shrimp crab lobster jhinga mollusc mollusk squid clam oyster mussel",
+    "soy": "soy soya soybean soyabean soja tofu edamame",
+    "tree_nut": "treenut almond cashew cashewnut walnut pistachio pista hazelnut pecan macadamia badam kaju akhrot",
 }
 WORD_TO_ALLERGENS = {word: [allergen] for allergen, words in ALLERGEN_WORDS.items() for word in words.split()}
 WORD_TO_ALLERGENS["nut"] = ["peanut", "tree_nut"]
-# The dataset has no "fish" label, so "fish" stays as an unverified allergy.
+# Real allergies that the dataset has no label for. They are kept under their own
+# name, so the guardrails check dish names and the user gets a warning.
+for word in "fish sesame mustard coconut corn mushroom onion garlic chicken mutton banana celery".split():
+    WORD_TO_ALLERGENS[word] = [word]
 WORD_TO_ALLERGENS["seafood"] = ["shellfish", "fish"]
 
 PHRASES = {"tree nut": "tree_nut", "ground nut": "peanut", "shell fish": "shellfish", "soya bean": "soy"}
-FILLER = set("a all allergic allergies allergy am any free i intolerance intolerant n na nil no none nothing to without".split())
+FILLER = set(
+    "a all allergic allergies allergy am any applicable free have i intolerance intolerant known my n na nil no "
+    "none nope not nothing to without".split()
+)
+# "peanut, dairy", "fish and shellfish", "milk/eggs": one entry can hold several.
+SEPARATORS = re.compile(r"[,;|&+/\n]|\band\b|\bor\b", re.IGNORECASE)
+MOST_ALLERGENS = 30
+LONGEST_ALLERGEN = 200
 
 
 def words_of(text: str) -> list[str]:
     """Lowercase, drop punctuation and make each word singular."""
     text = text.lower()
-    for mark in "_-/.()'\"!":
+    for mark in "_-/.,:;?!()[]'\"’‘“”…&+*|":
         text = text.replace(mark, " ")
     return [_singular(word) for word in text.split()]
 
@@ -76,7 +88,15 @@ def _singular(word: str) -> str:
     return word
 
 
+def storable(text: str) -> str:
+    """Refuse characters that Postgres or a JSON answer can't hold. They would crash the request."""
+    if "\x00" in text or any("\ud800" <= letter <= "\udfff" for letter in text):
+        raise ValueError("This text contains a character we can't store.")
+    return text
+
+
 def normalise_city(value: str) -> str:
+    storable(str(value))
     key = " ".join(str(value).lower().split())
     for city in CITY_CENTRES:
         if key == city.lower():
@@ -87,6 +107,7 @@ def normalise_city(value: str) -> str:
 
 
 def normalise_diet(value: str) -> str:
+    storable(str(value))
     key = " ".join(str(value).lower().replace("-", " ").replace("_", " ").split())
     if key in DIET_ALIASES:
         return DIET_ALIASES[key]
@@ -112,14 +133,20 @@ def _one_allergen(text: str) -> list[str]:
 
 
 def normalise_allergens(value: list[str] | str | None) -> list[str]:
-    """Accepts a list, "peanut, milk" or nothing. Returns sorted names, no repeats."""
+    """Accepts a list, "peanut, milk" or nothing. Returns sorted names, no repeats.
+
+    Every entry is split, also inside a list. ["peanut, dairy"] once became just
+    dairy, and a dish with peanuts was sold.
+    """
     if value is None:
         return []
-    if isinstance(value, str):
-        value = value.replace(";", ",").split(",")
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+    entries = [value] if isinstance(value, str) else value
+    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
         raise ValueError("Allergens must be a list of words, for example ['peanut', 'dairy'].")
-    return sorted({allergen for item in value for allergen in _one_allergen(item)})
+    if len(entries) > MOST_ALLERGENS or any(len(entry) > LONGEST_ALLERGEN for entry in entries):
+        raise ValueError(f"Too long. Send at most {MOST_ALLERGENS} allergens, each a word or two.")
+    parts = [part for entry in entries for part in SEPARATORS.split(storable(entry))]
+    return sorted({allergen for part in parts for allergen in _one_allergen(part)})
 
 
 # Types for request models: the value is cleaned before our code sees it.

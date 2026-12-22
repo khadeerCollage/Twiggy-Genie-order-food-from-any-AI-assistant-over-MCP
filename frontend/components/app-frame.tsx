@@ -20,7 +20,20 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
   if (loading) {
     return <p className="p-8 text-soft">Opening Twiggy. The first visit in a while can take up to a minute.</p>;
   }
-  if (!profile) return <Welcome problem={problem} />;
+  if (problem) {
+    // Not the welcome page: they may be logged in, and a guest account would replace that.
+    return (
+      <div className="p-8">
+        <p role="alert" className="font-semibold">
+          {problem}
+        </p>
+        <button className="button mt-4" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!profile) return <Welcome />;
 
   return (
     <div className="mx-auto flex h-dvh max-w-6xl flex-col px-4 md:px-6">

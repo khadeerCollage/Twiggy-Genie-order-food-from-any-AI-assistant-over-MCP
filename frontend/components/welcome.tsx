@@ -9,13 +9,13 @@ import { ProfileForm } from "./profile-form";
 type Screen = "start" | "login" | "signup";
 
 /** What a visitor sees first: one real order, told by its three slips. */
-export function Welcome({ problem }: { problem: string | null }) {
+export function Welcome() {
   const [screen, setScreen] = useState<Screen>("start");
   return (
     <main className="mx-auto grid min-h-dvh max-w-5xl content-center gap-10 px-5 py-10 md:grid-cols-[1.1fr_1fr] md:gap-16">
       <section>
         <p className="text-xl font-extrabold [font-stretch:115%]">Twiggy Genie</p>
-        {screen === "start" && <Start problem={problem} go={setScreen} />}
+        {screen === "start" && <Start go={setScreen} />}
         {screen === "login" && <LogIn go={setScreen} />}
         {screen === "signup" && <SignUp go={setScreen} />}
       </section>
@@ -24,9 +24,9 @@ export function Welcome({ problem }: { problem: string | null }) {
   );
 }
 
-function Start({ problem, go }: { problem: string | null; go: (screen: Screen) => void }) {
+function Start({ go }: { go: (screen: Screen) => void }) {
   const { setProfile } = useSession();
-  const [failed, setFailed] = useState<string | null>(problem);
+  const [failed, setFailed] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
 
   async function openAsGuest() {

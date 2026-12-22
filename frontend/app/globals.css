@@ -84,6 +84,11 @@ button:disabled {
     padding: 0.5rem 0.75rem;
   }
 
+  .field::placeholder {
+    color: #5d6e67; /* 4.5:1 on white */
+    opacity: 1;
+  }
+
   .link {
     text-decoration: underline;
     text-underline-offset: 3px;

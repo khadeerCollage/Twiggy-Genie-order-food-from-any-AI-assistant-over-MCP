@@ -1,33 +1,38 @@
 """The shape of the data that goes in and out of the web API."""
 
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
-from app.services.normalise import Allergens, City, Diet
+from app.services.normalise import Allergens, City, Diet, storable
 
 
-def no_null_bytes(value: str) -> str:
-    # Postgres can't store this character, so it would crash the query.
-    if "\x00" in value:
-        raise ValueError("This text contains a character we can't store.")
+def full_email(value: str) -> str:
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+        raise ValueError("Enter a full email address, like name@example.com.")
     return value
 
 
-NoNullBytes = AfterValidator(no_null_bytes)
+def blank_is_missing(value):
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+Storable = AfterValidator(storable)
 
 # StringConstraints must come first: it trims the spaces before it checks the
 # length. The other way round, a name of only spaces would be accepted.
-Id = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), NoNullBytes]
+Id = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), Storable]
 Email = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
-    NoNullBytes,
+    StringConstraints(strip_whitespace=True, to_lower=True, max_length=254),
+    Storable,
+    AfterValidator(full_email),
 ]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), NoNullBytes]
-Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), NoNullBytes]
-Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000), NoNullBytes]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), Storable]
+Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), Storable]
+Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000), Storable]
 Budget = Annotated[int, Field(gt=0, le=100_000)]
 
 
@@ -64,15 +69,11 @@ class Profile(ProfileUpdate):
     email: str | None
 
 
-def blank_is_missing(value):
-    return None if isinstance(value, str) and not value.strip() else value
-
-
 class EvalProfile(BaseModel):
     """Body of POST /api/eval/token. Only the diet is required."""
 
     diet: Diet
-    allergens: Allergens = []
+    allergens: Allergens = Field([], validation_alias=AliasChoices("allergens", "allergies"))
     # The sample ids in the dataset's README (R001, D0001) are in Bengaluru.
     city: Annotated[City | None, BeforeValidator(blank_is_missing)] = None
     budget: Budget | None = None
@@ -161,6 +162,9 @@ class CartOut(BaseModel):
 
 
 class AddItem(BaseModel):
+    # A misspelt allergy field must be an error, not silently ignored.
+    model_config = ConfigDict(extra="forbid")
+
     dish_id: Id
     quantity: int | None = None
     mode: Literal["add", "set"] = "add"

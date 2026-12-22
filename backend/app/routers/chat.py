@@ -22,7 +22,7 @@ HEARTBEAT = 15  # seconds. Proxies close a stream that stays silent too long
 
 user_limit = RateLimit(limit=20, seconds=60)
 # Every message costs money, and anyone can make a test user. This caps the day.
-daily_limit = RateLimit(limit=3000, seconds=86_400)
+daily_limit = RateLimit(3000, 86_400, "Genie has reached today's limit. You can still order with the slip.")
 
 # Users with an answer on the way. Two at once would mix up the conversation.
 # A plain set is enough because we run one process.
@@ -78,7 +78,11 @@ async def read_chat(user: CurrentUser, db: Db) -> dict:
     """The conversation so far, and whether Genie is waiting for a yes."""
     chat = await db.get(Chat, user.id)
     messages = await memory.read_messages(db, user.id, limit=50)
-    return {"messages": messages, "waiting_for_yes": bool(chat and chat.awaiting_confirmation)}
+    return {
+        "messages": messages,
+        "waiting_for_yes": bool(chat and chat.awaiting_confirmation),
+        "answering": user.id in answering,  # the page was reloaded while Genie was working
+    }
 
 
 @router.delete("/chat", status_code=204)

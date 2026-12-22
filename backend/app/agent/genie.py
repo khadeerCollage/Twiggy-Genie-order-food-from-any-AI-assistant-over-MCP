@@ -6,6 +6,7 @@ assistant, with the user's own token, so it can't do anything they can't.
 
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 
@@ -28,6 +29,7 @@ logger = logging.getLogger("uvicorn.error")
 MAX_STEPS = 8  # model calls in one turn. A normal order takes 3 or 4
 TURN_SECONDS = 75
 PREVIEW_AGAIN = {"CART_CHANGED", "CONFIRMATION_EXPIRED"}
+WANTS_TO_CANCEL = re.compile(r"cancel|call (?:it )?off|radd|vaddu|stop|don'?t want|nahi chahiye|रद्द|వద్దు|కాన్సిల్|कैंसल", re.IGNORECASE)
 SORRY = "Sorry, I couldn't work that out. Could you say it another way?"
 AI_DOWN = "Sorry, my AI is not answering right now. Your cart is safe. Please try again in a minute."
 
@@ -43,6 +45,7 @@ class Genie:
         self.conversation = conversation
         self.mcp: Client | None = None
 
+        self.message = ""
         self.said = ""  # everything Genie told the user in this turn
         self.outcome = "info"  # question, preview, unavailable, ordered, info or error
         self.awaiting: str | None = None  # the confirmation id a "yes" will use
@@ -59,6 +62,7 @@ class Genie:
 
     async def handle(self, message: str) -> None:
         started = time.monotonic()
+        self.message = message
         constraints = read_constraints(message)
         async with new_session() as db:
             before = await memory.start_turn(db, self.user_id, message, constraints)
@@ -112,7 +116,8 @@ class Genie:
             usual = await find_usual(db, self.user_id)
         prompt = system_prompt(message, cart, user.city, user.budget, before, usual)
         messages = [{"role": "system", "content": prompt}, *before.history, {"role": "user", "content": message}]
-        tools = await self.tools_for_model(may_ask=not before.just_asked)
+        hidden = {"place_order"} | (set() if WANTS_TO_CANCEL.search(message) else {"cancel_order"})
+        tools = await self.tools_for_model(hidden, may_ask=not before.just_asked)
         deadline = time.monotonic() + TURN_SECONDS
         previous_calls = None
 
@@ -155,8 +160,9 @@ class Genie:
             first = False
         raise LlmError("The model sent nothing.")
 
-    async def tools_for_model(self, may_ask: bool) -> list[dict]:
-        """The MCP tools, without place_order. The AI is never even shown it."""
+    async def tools_for_model(self, hidden: set[str], may_ask: bool) -> list[dict]:
+        """The MCP tools the AI may use now. It is never even shown place_order,
+        and sees cancel_order only when the user wrote about cancelling."""
         tools = [
             {
                 "type": "function",
@@ -167,7 +173,7 @@ class Genie:
                 },
             }
             for tool in (await self.mcp.list_tools()).tools
-            if tool.name != "place_order"
+            if tool.name not in hidden
         ]
         return [*tools, OFFER_ALTERNATIVES, *([ASK_USER] if may_ask else [])]
 
@@ -189,14 +195,19 @@ class Genie:
             return self.offer_alternatives(arguments)
         if name == "place_order":
             return "You can't place orders. Call preview_order, and the system will ask the user."
+        if name == "cancel_order" and not WANTS_TO_CANCEL.search(self.message):
+            return "Only cancel an order if the user asks for it."
         if name == "preview_order":
             return await self.preview()
-        if name == "add_to_cart" and self.something_missing and not self.told_to_be_open:
+        adds_food = name == "add_to_cart" and arguments.get("quantity") != 0
+        if adds_food and self.objected:
+            return "Not added, for the same reason."  # all or nothing, or the AI would add this one twice
+        if adds_food and self.something_missing and not self.told_to_be_open:
             # In the evals the AI found that a restaurant doesn't exist, then
             # ordered from another one without a word. We object once.
             self.told_to_be_open = self.objected = True
             return (
-                "Not added. An earlier search in this turn found nothing. If this is not exactly what the user asked "
+                "Not added. Earlier in this turn something wasn't found or wasn't allowed. If this is not exactly what the user asked "
                 "for, don't swap it quietly: call offer_alternatives and say what doesn't exist. Only if this dish is "
                 "exactly what they asked for, call add_to_cart again."
             )
@@ -215,7 +226,7 @@ class Genie:
         if data is None:
             text = text.removeprefix(f"Error executing tool {name}: ")
         self.emit({"type": "tool_result", "id": id, "ok": data is not None, "summary": summarise(name, data, text)})
-        if data is None or data.get("matching_dishes") == 0:
+        if (data is None and name in ("add_to_cart", "get_menu")) or (data or {}).get("matching_dishes") == 0:
             self.something_missing = True
         if data is not None:
             self.remember_dishes(data)

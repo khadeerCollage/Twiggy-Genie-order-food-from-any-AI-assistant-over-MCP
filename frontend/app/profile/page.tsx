@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ProfileForm } from "@/components/profile-form";
-import { api } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { Profile } from "@/lib/types";
 
@@ -10,9 +10,17 @@ export default function ProfilePage() {
   const { profile, setProfile } = useSession();
   const [saved, setSaved] = useState(false);
 
+  const [problem, setProblem] = useState<string | null>(null);
+
   async function logOut() {
-    await api("/auth/logout", "POST").catch(() => undefined);
-    setProfile(null);
+    const warning = "This guest account has no login, so its orders can't be opened again. Leave it?";
+    if (!profile?.email && !window.confirm(warning)) return;
+    try {
+      await api("/auth/logout", "POST");
+      setProfile(null);
+    } catch (error) {
+      setProblem(errorText(error)); // still logged in, so don't pretend otherwise
+    }
   }
 
   return (
@@ -23,7 +31,13 @@ export default function ProfilePage() {
           {profile?.email ? "Log out" : "Leave guest account"}
         </button>
       </div>
+      {problem && (
+        <p role="alert" className="mb-4 font-semibold text-chilli">
+          {problem}
+        </p>
+      )}
       <ProfileForm
+        key={JSON.stringify(profile)} // after saving, show what was really stored
         start={profile!}
         button="Save profile"
         onSave={async (fields) => {

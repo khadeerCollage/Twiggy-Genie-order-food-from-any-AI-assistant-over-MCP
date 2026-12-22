@@ -42,7 +42,9 @@ async def explain_bad_input(request: Request, error: RequestValidationError) -> 
         field = ".".join(str(part) for part in item["loc"] if part != "body")
         message = item["msg"].removeprefix("Value error, ")
         problems.append(f"{field}: {message}" if field else message)
-    return JSONResponse({"detail": " ".join(problems)}, status_code=422)
+    # The message may quote input that can't be encoded, which would crash the answer.
+    detail = " ".join(problems).encode("utf-8", "replace").decode()
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 @app.exception_handler(Refusal)

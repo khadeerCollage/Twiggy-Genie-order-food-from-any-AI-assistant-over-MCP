@@ -36,9 +36,22 @@ export default function ChatPage() {
     );
   }, [showOrder]);
 
-  useEffect(refresh, [refresh]);
+  // Also when the user comes back to this tab: they may have ordered from another assistant.
+  useEffect(() => {
+    refresh();
+    const onReturn = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, [refresh]);
 
   const genie = useGenie({ onCart: setCart, onOrder: showOrder, onTurnEnd: refresh });
+
+  const canConfirm = genie.waitingForYes && (cart?.item_count ?? 0) > 0;
+
+  function send(text: string) {
+    setSlipOpen(false); // on a phone the open slip leaves no room to read the reply
+    genie.send(text);
+  }
 
   function orderChanged(changed: Order) {
     const status = `${changed.order_id} ${changed.status}`;
@@ -63,7 +76,7 @@ export default function ChatPage() {
         <button
           aria-expanded={slipOpen}
           onClick={() => setSlipOpen(!slipOpen)}
-          className={`w-full rounded-md px-3 py-2 text-left font-semibold ${genie.waitingForYes ? "bg-slip-yellow" : "bg-white"}`}
+          className={`w-full rounded-md px-3 py-2 text-left font-semibold ${canConfirm ? "bg-slip-yellow" : "bg-white"}`}
         >
           {summary.join(". ") || "Order slip: empty"}
           <span className="link float-right">{slipOpen ? "Hide" : "Show"}</span>
@@ -77,11 +90,13 @@ export default function ChatPage() {
           <CartSlip
             cart={cart}
             profileAllergens={profile!.allergens}
-            waitingForYes={genie.waitingForYes}
+            profileDiet={profile!.diet}
+            waitingForYes={canConfirm}
             genieBusy={genie.busy}
             onCart={setCart}
             onOrder={placedWithoutGenie}
-            onYes={() => genie.send("yes")}
+            onYes={() => send("yes")}
+            onOutOfDate={refresh}
           />
         )}
       </aside>
@@ -89,8 +104,9 @@ export default function ChatPage() {
         messages={genie.messages}
         busy={genie.busy}
         loaded={genie.loaded}
-        waitingForYes={genie.waitingForYes}
-        onSend={genie.send}
+        waitingForYes={canConfirm}
+        problem={genie.problem}
+        onSend={send}
         onStartOver={genie.startOver}
         onCart={(changed) => {
           setCart(changed);

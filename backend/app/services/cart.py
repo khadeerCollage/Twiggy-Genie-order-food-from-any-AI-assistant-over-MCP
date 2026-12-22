@@ -147,7 +147,9 @@ async def add_to_cart(
         replaces_dish_id = replaces_dish_id.strip().upper()
         if replaces_dish_id not in in_cart:
             raise Refusal("NOT_IN_CART", f"{replaces_dish_id} is not in the cart, so it can't be swapped.")
-        if replaces_dish_id != dish_id:
+        if replaces_dish_id == dish_id:
+            mode, quantity = "set", quantity or in_cart[dish_id][0].quantity  # swapped for itself: no change
+        else:
             replaced = in_cart[replaces_dish_id][0]
             if quantity is None:
                 quantity = replaced.quantity  # "swap it" keeps the same number

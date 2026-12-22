@@ -85,7 +85,14 @@ export function useListening(onText: (text: string) => void) {
     setListening(true);
   }
 
-  return { supported, listening, problem, start, stop: () => current.current?.stop() };
+  return {
+    supported,
+    listening,
+    problem,
+    start,
+    stop: () => current.current?.stop(), // keeps the last words
+    cancel: () => current.current?.abort(), // drops them: the message was already sent
+  };
 }
 
 /** Read text aloud, in the language it is written in. */
@@ -107,4 +114,5 @@ export const forSpeech = (text: string) =>
   text
     .replace(/^- /gm, "")
     .replace(/(\d+) x /g, "$1 ")
-    .replace(/₹([\d,]+)/g, "$1 rupees");
+    .replaceAll("**", "")
+    .replace(/₹(\d[\d,]*\d|\d)/g, "$1 rupees");

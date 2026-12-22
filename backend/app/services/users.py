@@ -41,6 +41,10 @@ async def find_user_by_token(db: AsyncSession, token: str) -> User | None:
     return await db.scalar(query)
 
 
+async def token_kind(db: AsyncSession, token: str) -> str | None:
+    return await db.scalar(select(Token.kind).where(Token.token_hash == hash_token(token)))
+
+
 async def delete_token(db: AsyncSession, token: str) -> None:
     await db.execute(delete(Token).where(Token.token_hash == hash_token(token)))
 

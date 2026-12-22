@@ -2,11 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from app.deps import CurrentUser, Db
 from app.schemas import Id, MenuResult, SearchResult, Suggestions
 from app.services import catalogue, suggestions
+from app.services.normalise import Diet, normalise_allergens
 
 router = APIRouter(prefix="/api")
 
@@ -23,9 +24,15 @@ async def search_restaurants(
     max_eta_minutes: int | None = None,
     min_spice: int | None = None,
     max_spice: int | None = None,
+    diet: Diet | None = None,
+    avoid_allergens: Annotated[str, Query(max_length=500, description="With commas between them")] = "",
     sort_by: catalogue.SortBy = "rating",
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
 ) -> SearchResult:
+    try:
+        allergens = normalise_allergens(avoid_allergens)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
     return await catalogue.search(
         db,
         user.id,
@@ -37,6 +44,8 @@ async def search_restaurants(
         max_eta_minutes=max_eta_minutes,
         min_spice=min_spice,
         max_spice=max_spice,
+        diet=diet,
+        avoid_allergens=allergens,
         sort_by=sort_by,
         limit=limit,
     )

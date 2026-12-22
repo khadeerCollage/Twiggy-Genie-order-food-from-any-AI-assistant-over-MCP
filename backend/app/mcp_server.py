@@ -19,7 +19,7 @@ from pydantic import BeforeValidator, Field
 
 from app.db import CONNECT_ERRORS, new_session
 from app.mcp_arguments import argument_cleaner
-from app.schemas import CartOut, Id, MenuResult, OrderOut, PlaceOut, PreviewOut, SearchResult
+from app.schemas import CartOut, Id, MenuResult, OrderOut, PlaceOut, PreviewOut, SearchResult, blank_is_missing
 from app.services import cart, catalogue, orders
 from app.services.errors import Refusal
 from app.services.normalise import Allergens, Diet
@@ -97,11 +97,13 @@ AvoidAllergens = Annotated[
 ]
 ExtraDiet = Annotated[
     Diet | None,
+    BeforeValidator(blank_is_missing),
     Field(description="Only if the user asks for a stricter diet now: jain, veg, eggetarian or nonveg"),
 ]
 
 
-@mcp.tool(annotations=LOOKS)
+# Not marked as read-only, because it remembers the allergies it is given.
+@mcp.tool(annotations=CHANGES)
 async def search_restaurants(
     query: Annotated[
         str | None,
@@ -122,8 +124,12 @@ async def search_restaurants(
     """Find open restaurants in the user's city, each with its best matching dishes.
 
     Only dishes that are safe for this user are returned. If nothing matches, `message` says why.
+    Allergies given here are remembered for the cart too.
     """
     async with tool_call() as (db, user_id):
+        if avoid_allergens:
+            # Otherwise an AI could search without peanuts and then add a dish with them.
+            await cart.tighten_rules(db, user_id, avoid_allergens, None)
         return await catalogue.search(
             db,
             user_id,

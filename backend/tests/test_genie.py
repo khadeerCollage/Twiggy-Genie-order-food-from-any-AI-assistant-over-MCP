@@ -289,7 +289,7 @@ def test_history_and_current_facts_are_sent(talk, ai):
         assert fact in system["content"]
     assert [m["role"] for m in user.get("/chat").json()["messages"]] == ["user", "assistant"] * 2
     assert user.client.delete("/api/chat", headers=user.headers).status_code == 204
-    assert user.get("/chat").json() == {"messages": [], "waiting_for_yes": False}
+    assert user.get("/chat").json() == {"messages": [], "waiting_for_yes": False, "answering": False}
 
 
 def test_the_cart_facts_are_enough_for_a_swap(talk, ai):

@@ -44,6 +44,8 @@ def clean_arguments(tool_name: str, arguments: dict, allowed: set[str]) -> dict:
     """Rename known variants. Raises ValueError for anything we don't know."""
     cleaned = {}
     for given, value in arguments.items():
+        if value is None:
+            continue  # many AI clients send null for "not given"
         name = snake_case(given)
         if name not in allowed:
             name = ID_MEANS.get(tool_name, name) if name == "id" else OTHER_NAMES.get(name, name)

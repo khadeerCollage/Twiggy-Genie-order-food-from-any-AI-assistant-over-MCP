@@ -2,10 +2,11 @@
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from difflib import get_close_matches
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Cart, Dish, Restaurant, User
@@ -14,6 +15,7 @@ from app.services.errors import Refusal
 from app.services.eta import eta_minutes
 from app.services.guardrails import FoodRules, allergen_problem, diet_problem, problems_with, strictest
 from app.services.normalise import normalise_allergens, words_of
+from app.services.price_words import take_price_limit
 
 CUISINES = ("Biryani", "Chinese", "Desserts", "Healthy", "North Indian", "Seafood", "South Indian", "Street Food")
 DISHES_PER_RESTAURANT = 3
@@ -77,8 +79,8 @@ def match_restaurant(rows: list[Row], query: str) -> list[Row]:
     return [row for row in rows if wanted <= set(words_of(row[1].name))]
 
 
-# AI models often send wishes as search words: "spicy vegetarian dinner". No dish
-# is called that, so we turn these words into filters and drop the empty ones.
+# AI models often send wishes as search words: "spicy vegetarian dinner under 300".
+# No dish is called that, so we turn these words into filters and drop the empty ones.
 WISHES = {
     "spicy": {"min_spice": 3},
     "hot": {"min_spice": 3},
@@ -93,35 +95,66 @@ WISHES = {
     "vegetarian": {"diet": "veg"},
     "jain": {"diet": "jain"},
 }
-SAME_AS = {"sweet": "dessert", "noodle": "noodles", "biriyani": "biryani", "briyani": "biryani"}
+SAME_AS = {"sweet": "dessert", "biriyani": "biryani", "briyani": "biryani", "idly": "idli", "dosai": "dosa"}
 EMPTY_WORDS = set(
-    "a an and any best breakfast dinner dish eat food for from good i in item lunch me meal menu nice of or order please "
-    "popular restaurant some something snack tasty the to want with".split()
+    "a an and any around best breakfast can deliver dinner dish eat extra find food for from get give good have i in "
+    "item like lunch me meal menu my near nearby need nice now of one or order people person please popular pure "
+    "restaurant show snack some something special tasty the there to today tonight two very want with you".split()
 )
-
-
 ALLERGEN_FREE = re.compile(r"\b(?:(tree|shell)[ -])?(\w+)[ -]free\b", re.IGNORECASE)
+NOT_SPICY = re.compile(r"\b(?:less|not|non|no|low)[ -](?:too |very |so )?spicy\b", re.IGNORECASE)
+NON_VEG = re.compile(r"\bnon[ -]?veg(?:etarian)?\b", re.IGNORECASE)
+IN_MINUTES = re.compile(r"\b(?:in |within |under |less than )*(\d+) ?min(?:ute)?s?\b", re.IGNORECASE)
 
 
-def read_wishes(query: str) -> tuple[str, dict]:
-    """Split "spicy paneer dinner" into the words to look for ("paneer") and filters (min_spice 3)."""
-    filters: dict = {}
-    # "gluten free" is an allergy, not a dish name.
-    allergens = [match[0] for match in ALLERGEN_FREE.finditer(query)]
+@dataclass
+class ReadQuery:
+    words: str  # what is left to look for in names
+    filters: dict  # what we understood as a filter instead
+    place: str | None  # "masala dosa from Chaat Hub 1" -> "Chaat Hub 1"
+
+
+def read_query(query: str) -> ReadQuery:
+    """Split "spicy paneer under 300 from Chaat Hub 1" into its parts."""
+    text, filters = query, {}
+    # "Gluten free" is an allergy and "non-veg" is one word, so whole phrases go first.
+    text = re.sub(r"\begg ?less\b", "egg free", text, flags=re.IGNORECASE)
+    allergens = [match[0] for match in ALLERGEN_FREE.finditer(text)]
     if allergens:
         filters["avoid_allergens"] = normalise_allergens(allergens)
-        query = ALLERGEN_FREE.sub(" ", query)
-    words = [SAME_AS.get(word, word) for word in words_of(query)]
+        text = ALLERGEN_FREE.sub(" ", text)
+    if NOT_SPICY.search(text):
+        filters["max_spice"] = 2
+        text = NOT_SPICY.sub(" ", text)
+    if NON_VEG.search(text):
+        filters["only_nonveg"] = True
+        text = NON_VEG.sub(" ", text)
+    if minutes := IN_MINUTES.search(text):
+        filters["max_eta_minutes"] = int(minutes[1])
+        text = IN_MINUTES.sub(" ", text)
+    text, limit = take_price_limit(text)
+    if limit:
+        filters["max_price"] = limit
+    food, _, place = text.partition(" from ")
+    words = [SAME_AS.get(word, word) for word in words_of(food)]
     for word in words:
-        filters |= WISHES.get(word, {})
-    return " ".join(word for word in words if word not in WISHES and word not in EMPTY_WORDS), filters
+        filters = {**WISHES.get(word, {}), **filters}  # the phrases above win
+    left = [word for word in words if word not in WISHES and word not in EMPTY_WORDS and not word.isdigit()]
+    return ReadQuery(" ".join(left), filters, place.strip() or None)
+
+
+def restaurant_words(query: str) -> str:
+    """ "the Chaat Hub 1 menu" -> "chaat hub 1" """
+    return " ".join(word for word in words_of(query) if word not in EMPTY_WORDS)
 
 
 def explain_no_match(rows: list[Row], query: str, asked_for: str, city: str) -> str:
     """Say honestly that nothing here has this name, and what comes close."""
     if not asked_for.isascii():
         return f"Menus are written in English. Write '{asked_for}' in English letters and search again."
-    closed = sorted({r.name for _, r in match_food(rows, query) or match_restaurant(rows, query)})
+    closed_rows = [row for row in rows if not row[1].is_open]
+    named = match_restaurant(closed_rows, restaurant_words(asked_for))
+    closed = sorted({r.name for _, r in named or match_food(closed_rows, query)})
     if closed:
         return f"'{asked_for}' is only at restaurants that are closed now: {', '.join(closed)}."
 
@@ -169,20 +202,29 @@ async def search(
     everything: list[Row] = list(await db.execute(in_city))
     rows = [row for row in everything if row[1].is_open]
 
-    # Try the exact words as food first: "veg hakka noodles" is a real dish name.
-    # Then read wishes out of them: "spicy paneer" is paneer with min_spice 3.
-    # A restaurant's name comes last.
-    name_words, wishes = read_wishes(query or "")
+    # 1. The exact words as food: "veg hakka noodles" is a real dish name.
+    # 2. The same words, read as wishes: "spicy paneer" is paneer with min_spice 3.
+    # 3. The name of a restaurant.
+    only_nonveg = False
+    name_words = ""
     if query and words_of(query):
-        matched = match_food(rows, query) if name_words else rows
-        if not matched or not name_words:
-            matched = match_food(rows, name_words) if name_words else rows
+        read = read_query(query)
+        name_words = read.words
+        at_place = match_restaurant(rows, restaurant_words(read.place)) if read.place else []
+        within = at_place or ([] if read.place else rows)  # a place we don't know must not be ignored
+        matched = match_food(within, query) if name_words else []
+        if not matched:
+            matched = match_food(within, name_words) if name_words else within
+            wishes = read.filters
             min_spice = wishes.get("min_spice") if min_spice is None else min_spice
             max_spice = wishes.get("max_spice") if max_spice is None else max_spice
+            max_price = wishes.get("max_price") if max_price is None else max_price
+            max_eta_minutes = wishes.get("max_eta_minutes") if max_eta_minutes is None else max_eta_minutes
             sort_by = wishes.get("sort_by", sort_by)
+            only_nonveg = "only_nonveg" in wishes
             avoid_allergens = [*avoid_allergens, *wishes.get("avoid_allergens", [])]
             diet = strictest(diet, wishes.get("diet")) if diet or "diet" in wishes else None
-        rows = matched or match_restaurant(rows, query)
+        rows = matched or match_restaurant(rows, restaurant_words(query))
 
     asked_diet = strictest(diet, "veg" if veg_only else "nonveg")
     rules = FoodRules.for_user(user, cart, allergens=avoid_allergens, diet=asked_diet)
@@ -191,7 +233,7 @@ async def search(
         return SearchResult(restaurants=[], matching_dishes=0, message=message, warnings=rules.warnings)
 
     if not rows:
-        return nothing(explain_no_match(everything, name_words, query, user.city))
+        return nothing(explain_no_match(everything, name_words, query or "", user.city))
 
     # One filter at a time, so if nothing is left we know which one did it.
     # The safety rules go last: then we can say "it exists, but not for you".
@@ -203,6 +245,8 @@ async def search(
         filters.append((f"price up to ₹{max_price}", lambda d, r: d.price <= max_price))
     if min_rating is not None:
         filters.append((f"restaurant rating {min_rating} or more", lambda d, r: r.rating >= min_rating))
+    if only_nonveg:
+        filters.append(("non-vegetarian", lambda d, r: d.veg_type == "nonveg"))
     if min_spice is not None:
         filters.append((f"spice level {min_spice} or more", lambda d, r: d.spice_level >= min_spice))
     if max_spice is not None:
@@ -251,6 +295,10 @@ async def search(
 async def get_menu(db: AsyncSession, user_id: int, restaurant_id: str) -> MenuResult:
     """The full menu, from any city. Dishes the user can't have stay visible, with the reason."""
     restaurant = await db.get(Restaurant, restaurant_id.strip().upper())
+    if restaurant is None:
+        # AI models often send the name. Names are unique in the dataset.
+        by_name = func.lower(Restaurant.name) == restaurant_id.strip().lower()
+        restaurant = await db.scalar(select(Restaurant).where(by_name))
     if restaurant is None:
         raise Refusal("RESTAURANT_NOT_FOUND", f"There is no restaurant '{restaurant_id}'. Use search to find its id.")
     user, cart = await load_user_and_cart(db, user_id)

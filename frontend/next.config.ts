@@ -7,10 +7,21 @@ const nextConfig: NextConfig = {
   // Gzip makes Next.js hold back streamed text, so chat would arrive in lumps.
   compress: false,
 
+  poweredByHeader: false,
+
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
     },
+  },
+
+  async headers() {
+    const headers = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, // nobody can hide us inside their page
+    ];
+    return [{ source: "/:path*", headers }];
   },
 
   // One public address for everything: Next.js forwards these paths to FastAPI.

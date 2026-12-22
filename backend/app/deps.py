@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.models import User
-from app.services.users import find_user_by_token
+from app.services.users import find_user_by_token, token_kind
 
 SESSION_COOKIE = "twiggy_session"
 
@@ -36,3 +36,17 @@ async def current_user(request: Request, db: Db) -> User:
 # Every private route takes this, so the user always comes from the token and
 # never from an id that the client sends.
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+async def refuse_assistants(request: Request, db: Db) -> None:
+    """Assistants can order, but only a person may loosen the food rules.
+
+    Otherwise an AI that can read its own token could switch off an allergy here,
+    although no MCP tool lets it.
+    """
+    token = request_token(request)
+    if token and await token_kind(db, token) == "mcp":
+        raise HTTPException(403, "An assistant's token can't change this. Please do it on the website.")
+
+
+PeopleOnly = Depends(refuse_assistants)

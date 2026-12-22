@@ -44,7 +44,7 @@ def client():
 def fresh_start(client):
     """No cookies and no rate-limit counts left over from the previous test."""
     client.cookies.clear()
-    for limit in (auth.signup_limit, auth.login_limit, eval_token.eval_limit, chat.user_limit, chat.daily_limit):
+    for limit in (auth.signup_limit, auth.guest_limit, auth.login_limit, auth.account_limit, eval_token.eval_limit, chat.user_limit, chat.daily_limit):
         limit.hits.clear()
 
 

@@ -4,26 +4,37 @@ import { useState } from "react";
 import { api, errorText, rupees } from "@/lib/api";
 import type { Cart, Order, PlaceResult, Preview } from "@/lib/types";
 
+type Reviewed = { id: string; cart: string; address: string; reasons: string[]; again: boolean };
+
+const DIET_NAMES: Record<string, string> = { veg: "vegetarian", jain: "Jain", eggetarian: "vegetarian and egg", nonveg: "all" };
+
 /** The order slip. White while choosing, yellow when it needs a yes. */
 export function CartSlip({
   cart,
   profileAllergens,
+  profileDiet,
   waitingForYes,
   genieBusy,
   onCart,
   onOrder,
   onYes,
+  onOutOfDate,
 }: {
   cart: Cart;
   profileAllergens: string[];
+  profileDiet: string;
   waitingForYes: boolean;
   genieBusy: boolean;
   onCart: (cart: Cart) => void;
   onOrder: (order: Order) => void;
   onYes: () => void;
+  onOutOfDate: () => void; // something failed, so the slip may not match the server
 }) {
   // The order can also be placed without Genie, so it still works if the AI is down.
-  const [pending, setPending] = useState<{ id: string; address: string; reasons: string[]; again: boolean } | null>(null);
+  const [reviewed, setPending] = useState<Reviewed | null>(null);
+  // A review counts only for exactly the cart it was made for. Genie, or another
+  // device, may have changed the cart since.
+  const pending = reviewed && reviewed.cart === JSON.stringify(cart) ? reviewed : null;
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const disabled = busy || genieBusy;
@@ -37,6 +48,7 @@ export function CartSlip({
     } catch (error) {
       setProblem(errorText(error));
       setPending(null);
+      onOutOfDate();
     } finally {
       setBusy(false);
     }
@@ -53,7 +65,14 @@ export function CartSlip({
   const review = () =>
     run(async () => {
       const preview = await api<Preview>("/orders/preview", "POST", {});
-      setPending({ id: preview.confirmation_id, address: preview.deliver_to, reasons: preview.reasons, again: false });
+      onCart(preview.cart); // show exactly what will be ordered, even if this page was old
+      setPending({
+        id: preview.confirmation_id,
+        cart: JSON.stringify(preview.cart),
+        address: preview.deliver_to,
+        reasons: preview.reasons,
+        again: false,
+      });
     });
 
   const place = () =>
@@ -83,19 +102,28 @@ export function CartSlip({
                   <span className="tabular-nums">{rupees(item.line_total)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-2">
-                  <QuantityButton
-                    label={item.quantity === 1 ? `Remove ${item.name}` : `One less ${item.name}`}
-                    sign="−"
-                    disabled={disabled}
-                    onClick={() => setQuantity(item.dish_id, item.quantity - 1)}
-                  />
-                  <span className="min-w-6 text-center tabular-nums">{item.quantity}</span>
-                  <QuantityButton
-                    label={`One more ${item.name}`}
-                    sign="+"
-                    disabled={disabled || item.quantity >= 50}
-                    onClick={() => setQuantity(item.dish_id, item.quantity + 1)}
-                  />
+                  {item.problem ? (
+                    // The food rules refuse any amount of it, so removing is the only choice.
+                    <button className="button-quiet" disabled={disabled} onClick={() => setQuantity(item.dish_id, 0)}>
+                      Remove
+                    </button>
+                  ) : (
+                    <>
+                      <QuantityButton
+                        label={item.quantity === 1 ? `Remove ${item.name}` : `One less ${item.name}`}
+                        sign="−"
+                        disabled={disabled}
+                        onClick={() => setQuantity(item.dish_id, item.quantity - 1)}
+                      />
+                      <span className="min-w-6 text-center tabular-nums">{item.quantity}</span>
+                      <QuantityButton
+                        label={`One more ${item.name}`}
+                        sign="+"
+                        disabled={disabled || item.quantity >= 50}
+                        onClick={() => setQuantity(item.dish_id, item.quantity + 1)}
+                      />
+                    </>
+                  )}
                 </div>
                 {item.problem && <p className="mt-1 font-semibold text-chilli">{item.problem}</p>}
               </li>
@@ -135,11 +163,15 @@ export function CartSlip({
           {warning}
         </p>
       ))}
-      {fromChat.length > 0 && (
+      {(fromChat.length > 0 || cart.diet !== profileDiet) && (
         <p className="mt-3">
-          Also avoiding {fromChat.join(", ").replaceAll("_", " ")}, because you said so in chat.{" "}
+          Because of what you said in chat:{" "}
+          {[cart.diet !== profileDiet && `only ${DIET_NAMES[cart.diet]} dishes`, ...fromChat.map((a) => `no ${a.replaceAll("_", " ")}`)]
+            .filter(Boolean)
+            .join(", ")}
+          .{" "}
           <button className="link" disabled={disabled} onClick={forgetChatRules}>
-            Stop avoiding
+            Go back to my profile
           </button>
         </p>
       )}

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.deps import CurrentUser, Db
+from app.deps import CurrentUser, Db, PeopleOnly
 from app.schemas import Profile, ProfileUpdate
 from app.services.users import update_profile
 
@@ -14,7 +14,7 @@ async def read_profile(user: CurrentUser) -> Profile:
     return Profile.model_validate(user)
 
 
-@router.put("/profile")
+@router.put("/profile", dependencies=[PeopleOnly])
 async def change_profile(body: ProfileUpdate, user: CurrentUser, db: Db) -> Profile:
     await update_profile(db, user, body.model_dump())
     await db.commit()

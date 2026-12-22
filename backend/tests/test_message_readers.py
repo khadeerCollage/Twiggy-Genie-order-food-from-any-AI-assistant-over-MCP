@@ -3,15 +3,17 @@
 import pytest
 
 from app.agent.confirm import is_clear_yes
-from app.agent.constraints import read_allergens, read_constraints, read_diet, read_price_limit
+from app.agent.constraints import read_allergens, read_constraints, read_diet
 from app.agent.prompt import reply_language
+from app.services.price_words import read_price_limit, take_price_limit
 from scripts.seed import load
 
 YES = """yes|Yes!|YES please|y|yep|ok|Okay.|sure|confirm|go ahead|yes, go ahead|place the order|Yes, place the order.
 yes do it|looks good|ok looks good|perfect, yes|haan|haan ji|haan kar do|theek hai|order kar do|avunu|sare|avunu, order cheyyi
-हाँ|ठीक है|అవును|సరే|👍"""
+हाँ|ठीक है|అవును|సరే|👍|Yes, place my order|yes, I confirm|yes please 🙏|yes…|haan kardo|let's go ahead, yes|👍🏽"""
 NOT_YES = """no|no wait|yes but make it two|yes, no onions|ok what about dessert|yes?|ok?|don't place the order|not yet|please
-yes add a naan|yes 2|make it two|cancel|yes and no|the order|thanks|good|okay cancel it|haan lekin do kar do|yes to the dosa only|"""
+yes add a naan|yes 2|make it two|cancel|yes and no|the order|thanks|good|okay cancel it|haan lekin do kar do|yes to the dosa only||is this ok|is it ok
+haan do kar do|haan do|ok do kar do|ha ha|ok thanks|yes for two|yes the other one"""
 
 
 @pytest.mark.parametrize("message", [m for line in YES.split("\n") for m in line.split("|")])
@@ -40,7 +42,29 @@ def test_not_a_clear_yes(message):
         ("mujhe peanuts se allergy hai", ["peanut"]),
         ("egg mat dalna", ["egg"]),
         ("allergic to paneer", ["dairy"]),
+        ("I can't eat peanuts", ["peanut"]),
+        ("i cannot have milk", ["dairy"]),
+        ("please don't add peanuts", ["peanut"]),
+        ("allergies: peanuts, soy", ["peanut", "soy"]),
+        ("allergic to all nuts", ["peanut", "tree_nut"]),
+        ("allergic to both peanuts and soy", ["peanut", "soy"]),
+        ("I have a peanut intolerance", ["peanut"]),
+        ("I'm coeliac", ["gluten"]),
+        ("allergic to sesame", ["sesame"]),
+        ("allergic to peanuts & milk", ["dairy", "peanut"]),
+        ("I’m allergic to eggs", ["egg"]),
+        ("allergic to milk products, eggs", ["dairy", "egg"]),
+        ("I am not vegetarian and allergic to nuts", ["peanut", "tree_nut"]),
+        # An allergy, then the dish they want:
+        ("I'm allergic to nuts, egg biryani please", ["peanut", "tree_nut"]),
+        ("allergic to peanuts, paneer butter masala please", ["peanut"]),
+        ("no nuts, prawn curry please", ["peanut", "tree_nut"]),
+        ("not allergic to milk, allergic to soy", ["soy"]),
         # Not allergies:
+        ("I don't have any allergies, egg biryani please", []),
+        ("I don't have any allergy to nuts", []),
+        ("why is there no prawn curry?", []),
+        ("no known allergies", []),
         ("egg fried rice please", []),
         ("no, egg fried rice", []),
         ("I am not allergic to peanuts", []),
@@ -64,6 +88,11 @@ def test_allergies(message, expected):
         ("get me a light jain lunch", "jain"),
         ("jain food, gluten free", "jain"),
         ("a vegetarian dinner", "veg"),
+        ("I’m vegetarian, get me something", "veg"),
+        ("we are vegetarians", "veg"),
+        ("vegetarian please", "veg"),
+        ("pure veg please", "veg"),
+        ("veg biryani please", None),
         ("non-veg food please", None),
         ("non veg dinner", None),
         ("is this veg?", None),
@@ -86,6 +115,11 @@ def test_diets(message, expected):
         ("200 rupaye se kam", 200),
         ("under 300, no, under 500", 500),
         ("under 300 that arrives in 30 minutes", 300),
+        ("increase my limit to 400", 400),
+        ("my limit is 400", 400),
+        ("ok make it 400", 400),
+        ("fine, 343 is ok", 343),
+        ("make it 2", None),
         ("arrives in under 30 minutes", None),
         ("within 100 minutes", None),
         ("under 300 calories", None),
@@ -101,6 +135,9 @@ def test_price_limits(message, expected):
 
 def test_removing_the_limit():
     assert read_constraints("ok no limit then").removes_price_limit
+    for message in ("ignore the limit", "remove the limit", "ok get me the dosa anyway"):
+        assert read_constraints(message).removes_price_limit, message
+    assert take_price_limit("a dessert under 150 please") == ("a dessert please", 150)
     assert not read_constraints("no limit? under 400").removes_price_limit
 
 

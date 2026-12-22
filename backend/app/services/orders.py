@@ -91,9 +91,7 @@ async def place_order(db: AsyncSession, user_id: int, confirmation_id: str) -> P
     db.add_all(items)
     await db.execute(delete(CartItem).where(CartItem.user_id == user_id))
     cart.version += 1
-    # "Vegetarian today" was about this meal. An allergy is about the person,
-    # so it stays until the user removes it themselves.
-    cart.extra_diet = None
+    # Allergies and diets said in chat stay. Only the user can lift them, on the slip.
     await db.commit()
     return PlaceOut(
         order_placed=True,
@@ -128,10 +126,10 @@ async def find_order(db: AsyncSession, user_id: int, order_id: int | None, lock:
     """The user's order, or their latest. Another user's order is simply "not found"."""
     query = select(Order).where(Order.user_id == user_id).order_by(Order.id.desc()).limit(1)
     if order_id is not None:
-        query = query.where(Order.id == min(order_id, LARGEST_ID))
+        query = query.where(Order.id == max(0, min(order_id, LARGEST_ID)))
     order = await db.scalar(query.with_for_update() if lock else query)
     if order is None:
-        raise Refusal("ORDER_NOT_FOUND", f"You have no order {order_id}." if order_id else "You have no orders yet.")
+        raise Refusal("ORDER_NOT_FOUND", "You have no orders yet." if order_id is None else f"You have no order {order_id}.")
     return order
 
 

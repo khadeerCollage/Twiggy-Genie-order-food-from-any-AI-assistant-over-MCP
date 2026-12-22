@@ -80,7 +80,7 @@ cd backend
 python -m venv .venv
 .venv/Scripts/activate            # on Mac or Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env              # then put your database address in it
+cp .env.example .env              # then put your database address and Gemini key in it
 python -m scripts.seed            # makes the tables and loads the dataset
 uvicorn app.main:app --port 8000
 ```
@@ -154,4 +154,6 @@ Every conversation is saved in `backend/evals/results/`.
 - Delivery time is the slowest dish's preparation plus straight-line distance at 25 km/h, from the city centre.
 - Only `is_open: false` closes a restaurant. `open_hours` is shown but not enforced.
 - There are no delivery fees or taxes, because the dataset has none.
+- A delivery is simulated and takes 5 minutes from order to door, whatever the shown time says, so a demo can follow it.
+- Allergies and diets mentioned in chat stay until the user removes them on the order slip. An AI can add such rules but never lift them.
 - The dataset doesn't label fish. For allergies without a label, we block dishes with that word in the name and warn the user.

@@ -15,13 +15,17 @@ export default function ConnectPage() {
   const address = `${useOrigin()}/mcp`;
   const [token, setToken] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   async function createToken() {
     setProblem(null);
+    setCreating(true);
     try {
       setToken((await api<{ token: string }>("/mcp-token", "POST")).token);
     } catch (error) {
       setProblem(errorText(error));
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -32,7 +36,7 @@ export default function ConnectPage() {
       <div>
         <h1 className="text-3xl font-extrabold">Order from your own AI assistant</h1>
         <p className="mt-2">
-          Any assistant that supports MCP can order for you. It gets your diet, allergies and address from your profile, and
+          Any assistant that supports MCP with a bearer token, such as Cursor, can order for you. It gets your diet, allergies and address from your profile, and
           the same safety rules apply.
         </p>
       </div>
@@ -46,7 +50,7 @@ export default function ConnectPage() {
         {token ? (
           <Copyable text={token} />
         ) : (
-          <button className="button mt-3" onClick={createToken}>
+          <button className="button mt-3" disabled={creating} onClick={createToken}>
             Create token
           </button>
         )}

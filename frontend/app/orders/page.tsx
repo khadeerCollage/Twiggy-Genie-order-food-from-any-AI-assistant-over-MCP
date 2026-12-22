@@ -25,6 +25,7 @@ export default function OrdersPage() {
           {problem}
         </p>
       )}
+      {!orders && !problem && <p className="mt-4">Loading your orders…</p>}
       {orders?.length === 0 && (
         <p className="mt-4">
           You haven&apos;t ordered yet.{" "}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, askGenie, errorText } from "./api";
+import { api, ApiError, askGenie, errorText } from "./api";
 import type { Cart, Dish, GenieEvent, Order } from "./types";
 
 export type Step = { id: number; name: string; arguments: Record<string, unknown>; ok?: boolean; summary?: string };
@@ -15,6 +15,8 @@ export type Message = {
   dishes: Dish[];
 };
 
+type SavedChat = { messages: { role: string; content: string }[]; waiting_for_yes: boolean; answering: boolean };
+
 type Listeners = { onCart: (cart: Cart) => void; onOrder: (order: Order) => void; onTurnEnd: () => void };
 
 /** The conversation with Genie: what was said, and sending the next message. */
@@ -23,6 +25,7 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
   const [busy, setBusy] = useState(false);
   const [waitingForYes, setWaitingForYes] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const nextId = useRef(1);
 
   const add = useCallback((from: Message["from"], text: string) => {
@@ -31,19 +34,31 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
     return id;
   }, []);
 
-  // The conversation is kept on the server, so a reload brings it back.
+  // The conversation is kept on the server, so a reload brings it back. If the
+  // user left while Genie was answering, we look again until the reply is there.
   useEffect(() => {
     let cancelled = false;
-    api<{ messages: { role: string; content: string }[]; waiting_for_yes: boolean }>("/chat")
-      .then((chat) => {
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const chat = await api<SavedChat>("/chat");
         if (cancelled) return;
+        setMessages([]);
         chat.messages.forEach((message) => add(message.role === "user" ? "user" : "genie", message.content));
+        if (chat.answering) add("genie", "");
+        setBusy(chat.answering);
         setWaitingForYes(chat.waiting_for_yes);
-      })
-      .catch(() => undefined) // an empty chat still works
-      .finally(() => !cancelled && setLoaded(true));
+        if (chat.answering) timer = setTimeout(load, 2000);
+      } catch {
+        // An empty chat still works.
+        if (!cancelled) setBusy(false);
+      }
+      if (!cancelled) setLoaded(true);
+    }
+    load();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       setMessages([]);
     };
   }, [add]);
@@ -51,6 +66,7 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
   async function send(text: string) {
     if (busy || !text.trim()) return;
     setBusy(true);
+    setProblem(null);
     setWaitingForYes(false);
     add("user", text.trim());
     const id = add("genie", "");
@@ -89,22 +105,28 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
       }
       if (!finished) throw new Error("cut off");
     } catch (error) {
-      const reason = finished || (error instanceof Error && error.message !== "cut off") ? errorText(error) : CUT_OFF;
-      change((m) => ({ ...m, text: `${m.text}\n\n${reason}`.trim() }));
+      // Once the reply is complete, a connection error no longer matters.
+      const reason = error instanceof ApiError ? errorText(error) : CUT_OFF;
+      if (!finished) change((m) => ({ ...m, text: `${m.text}\n\n${reason}`.trim() }));
     }
     setBusy(false);
     onTurnEnd();
   }
 
   async function startOver() {
-    await api("/chat", "DELETE");
-    setMessages([]);
-    setWaitingForYes(false);
+    try {
+      await api("/chat", "DELETE");
+      setMessages([]);
+      setWaitingForYes(false);
+      setProblem(null);
+    } catch (error) {
+      setProblem(errorText(error));
+    }
   }
 
   const announce = useCallback((text: string) => void add("update", text), [add]);
 
-  return { messages, busy, loaded, waitingForYes, send, startOver, announce };
+  return { messages, busy, loaded, problem, waitingForYes, send, startOver, announce };
 }
 
 const CUT_OFF = "The connection dropped before Genie finished. Your order slip shows what was saved. Reload to see the reply.";

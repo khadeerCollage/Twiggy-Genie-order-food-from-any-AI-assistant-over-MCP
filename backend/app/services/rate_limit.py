@@ -11,7 +11,8 @@ from fastapi import HTTPException, Request
 
 
 class RateLimit:
-    def __init__(self, limit: int, seconds: int):
+    def __init__(self, limit: int, seconds: int, message: str = "Too many requests. Please wait a minute."):
+        self.message = message
         self.limit = limit
         self.seconds = seconds
         self.hits: dict[str, deque[float]] = defaultdict(deque)
@@ -26,7 +27,7 @@ class RateLimit:
         while times and now - times[0] > self.seconds:
             times.popleft()
         if len(times) >= self.limit:
-            raise HTTPException(429, "Too many requests. Please wait a minute.", {"Retry-After": str(self.seconds)})
+            raise HTTPException(429, self.message, {"Retry-After": str(self.seconds)})
         times.append(now)
 
 

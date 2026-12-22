@@ -291,15 +291,15 @@ def test_orders_are_private(shopper):
     assert stranger.get("/orders").json() == []
 
 
-def test_after_an_order_allergies_stay_and_the_diet_wish_goes(shopper):
+def test_rules_said_in_chat_stay_until_the_user_lifts_them(shopper):
     user = shopper("nonveg")
     user.add("D0001", avoid_allergens=["peanut"], diet="veg")
     assert user.add("D0002").status_code == 409  # vegetarian for this meal
     user.place(user.preview()["confirmation_id"])
     assert user.add("D0010").status_code == 409  # still allergic
-    assert user.add("D0002").is_success
+    assert user.add("D0002").status_code == 409  # and still vegetarian
     user.client.delete("/api/cart/rules", headers=user.headers)  # the user clears it
-    assert user.add("D0010").is_success
+    assert user.add("D0010").is_success and user.add("D0002").is_success
 
 
 def test_login_is_needed(client):
