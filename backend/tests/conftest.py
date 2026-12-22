@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.db import get_engine, new_session  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base, Dish, Restaurant  # noqa: E402
-from app.routers import auth, eval_token  # noqa: E402
+from app.routers import auth, chat, eval_token  # noqa: E402
 from scripts.seed import load, upsert  # noqa: E402
 
 
@@ -44,7 +44,7 @@ def client():
 def fresh_start(client):
     """No cookies and no rate-limit counts left over from the previous test."""
     client.cookies.clear()
-    for limit in (auth.signup_limit, auth.login_limit, eval_token.eval_limit):
+    for limit in (auth.signup_limit, auth.login_limit, eval_token.eval_limit, chat.user_limit, chat.daily_limit):
         limit.hits.clear()
 
 

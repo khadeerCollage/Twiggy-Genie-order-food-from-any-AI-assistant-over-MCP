@@ -11,7 +11,7 @@ Order food from any AI assistant, over MCP.
 | Login, profile, test tokens (M1) | Backend done, screens to do |
 | Commerce API: search, cart, orders, status simulator (M2) | Done |
 | MCP server with 8 tools (M3) | Done |
-| Genie agent (M4) | To do |
+| Genie agent (M4) | Backend done, chat screen to do |
 | Guardrails in code (M5) | Done in the backend |
 | Evals (M6) | To do |
 

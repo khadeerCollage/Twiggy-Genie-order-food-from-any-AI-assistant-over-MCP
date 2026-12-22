@@ -15,14 +15,19 @@ def no_null_bytes(value: str) -> str:
     return value
 
 
-Text = Annotated[str, AfterValidator(no_null_bytes)]
-Id = Annotated[Text, StringConstraints(strip_whitespace=True, max_length=100)]
+NoNullBytes = AfterValidator(no_null_bytes)
+
+# StringConstraints must come first: it trims the spaces before it checks the
+# length. The other way round, a name of only spaces would be accepted.
+Id = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), NoNullBytes]
 Email = Annotated[
-    Text,
+    str,
     StringConstraints(strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+    NoNullBytes,
 ]
-Name = Annotated[Text, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-Address = Annotated[Text, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), NoNullBytes]
+Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), NoNullBytes]
+Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000), NoNullBytes]
 Budget = Annotated[int, Field(gt=0, le=100_000)]
 
 
@@ -71,6 +76,10 @@ class EvalProfile(BaseModel):
     # The sample ids in the dataset's README (R001, D0001) are in Bengaluru.
     city: Annotated[City | None, BeforeValidator(blank_is_missing)] = None
     budget: Budget | None = None
+
+
+class ChatIn(BaseModel):
+    message: Message
 
 
 class TokenOut(BaseModel):

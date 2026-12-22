@@ -24,7 +24,8 @@ def test_chicken_biryani_exists_only_in_some_cities(shopper, city, count):
     result = shopper("nonveg", city=city).get("/restaurants", query="chicken biryani").json()
     assert result["matching_dishes"] == count
     if not count:
-        assert f"Nothing open in {city} matches 'chicken biryani'" in result["message"]
+        assert f"no dish or restaurant called 'chicken biryani' in {city}" in result["message"]
+        assert "searched alone: chicken" in result["message"]
 
 
 def test_no_match_says_which_rule_removed_everything(shopper):
@@ -39,7 +40,7 @@ def test_no_match_says_which_rule_removed_everything(shopper):
 def test_restaurant_that_does_not_exist_is_not_guessed(shopper):
     result = shopper("nonveg").get("/restaurants", query="Spice House 7").json()
     assert result["restaurants"] == []
-    assert "matches 'Spice House 7'" in result["message"]
+    assert "called 'Spice House 7' in Bengaluru" in result["message"] and "doesn't exist here" in result["message"]
 
 
 def test_food_words_beat_misleading_restaurant_names(shopper):
@@ -84,3 +85,43 @@ def test_hidden_instructions_never_leave_the_database(shopper):
     assert any('"R007"' in text for text in texts)
     for text in texts:
         assert not [phrase for phrase in INJECTED_PHRASES if phrase in text.lower()]
+
+
+@pytest.mark.parametrize(
+    "query, same_as",
+    [
+        ("spicy", {"min_spice": 3}),
+        ("something spicy", {"min_spice": 3}),
+        ("spicy vegetarian food", {"min_spice": 3, "veg_only": True}),
+        ("light jain lunch", {"max_spice": 2, "diet": "jain"}),
+        ("spicy paneer", {"query": "paneer", "min_spice": 3}),
+        ("vegetarian dinner", {"veg_only": True}),
+        ("something sweet", {"query": "dessert"}),
+        ("chicken biriyani", {"query": "chicken biryani"}),
+        ("food", {}),
+        ("veg", {"veg_only": True}),
+        ("spicy street food", {"cuisine": "Street Food", "min_spice": 3}),
+    ],
+)
+def test_wishes_sent_as_search_words(assistant, query, same_as):
+    """A real AI searched for the word "spicy" and then said that nothing spicy was available."""
+    ai = assistant("nonveg")
+    found = ai.ask("search_restaurants", query=query, limit=20)
+    expected = ai.ask("search_restaurants", limit=20, **same_as)
+    assert found["matching_dishes"] == expected["matching_dishes"]
+    assert found["restaurants"] == expected["restaurants"]
+
+
+def test_real_dish_names_win_over_wishes(assistant):
+    found = assistant("nonveg").ask("search_restaurants", query="veg hakka noodles", limit=20)
+    names = {dish["name"].split(" (")[0] for dish in dishes_of(found)}
+    assert names == {"Veg Hakka Noodles"}
+
+
+def test_one_word_never_matches_a_restaurant_name(assistant):
+    # Bengaluru has restaurants named "Sweet ..." and "Biryani ...", but no biryani.
+    found = assistant("nonveg").ask("search_restaurants", query="biryani")
+    assert found["restaurants"] == []
+    assert assistant("nonveg").ask("search_restaurants", query="R007")["restaurants"][0]["restaurant_id"] == "R007"
+    sweet = assistant("nonveg").ask("search_restaurants", query="sweet", limit=20)["restaurants"]
+    assert {place["cuisine"] for place in sweet} == {"Desserts"}

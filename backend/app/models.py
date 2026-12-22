@@ -179,3 +179,33 @@ class OrderItem(Base):
     name: Mapped[str]  # name and price are copied as they were when ordered
     price: Mapped[int]
     quantity: Mapped[int]
+
+
+# ---- Genie chat ----
+
+
+class Chat(Base):
+    """What Genie must remember between messages. One conversation per user."""
+
+    __tablename__ = "chats"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    # Set only while the last thing Genie said was a preview. A "yes" uses it.
+    awaiting_confirmation: Mapped[str | None]
+    # "Under 300", said in chat. The latest number wins; cleared after an order.
+    price_limit: Mapped[int | None]
+    # The dishes Genie offered last time, with their ids, so "the first one" works.
+    last_offer: Mapped[str | None]
+    # Genie asked a question last time, so it may not ask another one now.
+    just_asked: Mapped[bool] = mapped_column(default=False)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (one_of("role", ("user", "assistant")), Index("ix_chat_messages_user_id", "user_id", "id"))
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    role: Mapped[str]
+    content: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

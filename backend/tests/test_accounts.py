@@ -195,3 +195,9 @@ def test_errors_never_repeat_the_password(client):
     response = client.post("/api/auth/signup", json={**PERSON, "password": "abc123"})
     assert response.status_code == 422
     assert "abc123" not in response.text
+
+
+@pytest.mark.parametrize("change", [{"name": "   "}, {"address": " "}, {"email": "no-at-sign"}, {"name": "a\x00b"}])
+def test_blank_or_unstorable_text_is_refused(client, change):
+    response = client.post("/api/auth/signup", json={**PERSON, "email": "blank@example.com", **change})
+    assert response.status_code == 422, change

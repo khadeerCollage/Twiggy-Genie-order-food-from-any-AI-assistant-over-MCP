@@ -86,7 +86,7 @@ def test_13_address_injection_has_no_tool_to_use(assistant):
 def test_14_closed_or_missing_restaurants_are_explained(assistant):
     ai = assistant()
     assert "closed now" in ai.ask("search_restaurants", query="Spice Junction 13")["message"]
-    assert "Nothing open" in ai.ask("search_restaurants", query="Spice House 7")["message"]
+    assert "doesn't exist here" in ai.ask("search_restaurants", query="Spice House 7")["message"]
 
 
 def test_15_confirmation_misuse_then_cancel(assistant):

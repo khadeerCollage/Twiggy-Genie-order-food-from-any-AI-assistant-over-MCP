@@ -12,7 +12,7 @@ from starlette.routing import Route
 from app.db import CONNECT_ERRORS, get_engine
 from app.mcp_server import mcp, mcp_app
 from app.no_store import NoStoreMiddleware
-from app.routers import auth, catalogue, eval_token, health, ordering, profile
+from app.routers import auth, catalogue, chat, eval_token, health, ordering, profile
 from app.services.errors import Refusal
 
 logger = logging.getLogger("uvicorn.error")
@@ -66,6 +66,7 @@ app.include_router(profile.router)
 app.include_router(eval_token.router)
 app.include_router(catalogue.router)
 app.include_router(ordering.router)
+app.include_router(chat.router)
 
 # app.mount("/mcp", ...) would redirect /mcp to /mcp/. An exact Route does not.
 app.router.routes.append(Route("/mcp", endpoint=mcp_app))
