@@ -15,21 +15,34 @@ export function OrderSlip({ order, onChange }: { order: Order; onChange: (order:
 
   useEffect(() => {
     if (finished) return;
-    let events: EventSource;
+    let events: EventSource | undefined;
     let retry: ReturnType<typeof setTimeout>;
     function follow() {
+      events?.close();
       events = new EventSource(`/api/orders/${id}/events`);
-      events.onmessage = (event) => update(JSON.parse(event.data));
+      events.onmessage = (event) => {
+        stillHere();
+        update(JSON.parse(event.data));
+      };
+      events.addEventListener("still_here", stillHere);
+      stillHere();
       // The browser reconnects by itself after a dropped stream, but gives up
       // for good after an error page, for example while the server restarts.
       events.onerror = () => {
-        if (events.readyState === EventSource.CLOSED) retry = setTimeout(follow, 10_000);
+        if (events?.readyState !== EventSource.CLOSED) return;
+        clearTimeout(retry);
+        retry = setTimeout(follow, 10_000);
       };
+    }
+    // The server writes every 5 seconds. A long silence means the line is dead, so start a new one.
+    function stillHere() {
+      clearTimeout(retry);
+      retry = setTimeout(follow, 20_000);
     }
     follow();
     return () => {
       clearTimeout(retry);
-      events.close();
+      events?.close();
     };
   }, [id, finished]);
 

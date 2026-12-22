@@ -84,7 +84,7 @@ def describe_cart(user: User, cart: Cart, lines: list[Line], show_names: bool = 
         total=total_of(lines),
         eta_minutes=cart_eta(user, lines) if lines else None,
         diet=rules.diet,
-        allergens=sorted(rules.allergens),
+        allergens_kept_out=sorted(rules.allergens),
         warnings=rules.warnings,
     )
 

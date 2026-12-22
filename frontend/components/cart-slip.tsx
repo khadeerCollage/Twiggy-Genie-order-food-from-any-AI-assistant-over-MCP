@@ -39,7 +39,8 @@ export function CartSlip({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const disabled = busy || genieBusy;
-  const fromChat = cart.allergens.filter((allergen) => !profileAllergens.includes(allergen));
+  // Missing for a minute after an update, because the website goes live before the server.
+  const fromChat = (cart.allergens_kept_out ?? []).filter((allergen) => !profileAllergens.includes(allergen));
 
   async function run(action: () => Promise<void>) {
     setBusy(true);

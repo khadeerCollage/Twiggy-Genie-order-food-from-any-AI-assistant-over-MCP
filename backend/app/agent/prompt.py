@@ -105,7 +105,7 @@ def system_prompt(
         f"Usual dishes: {'; '.join(habits) or 'none'}",
         f"City: {city}",
         f"Diet: {cart.diet}",
-        f"Allergies: {', '.join(cart.allergens) or 'none'}",
+        f"Allergies: {', '.join(cart.allergens_kept_out) or 'none'}",
         f"Usual budget: {f'₹{budget}' if budget else 'none'}",
         f"Limit for this order: {f'₹{before.price_limit}' if before.price_limit else 'none'}",
         f"Dishes you offered in your last message: {before.last_offer or 'none'}",

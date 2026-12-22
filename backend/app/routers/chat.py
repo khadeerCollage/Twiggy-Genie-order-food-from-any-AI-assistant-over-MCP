@@ -18,7 +18,8 @@ from app.services.rate_limit import RateLimit
 router = APIRouter(prefix="/api")
 logger = logging.getLogger("uvicorn.error")
 
-HEARTBEAT = 15  # seconds. Proxies close a stream that stays silent too long
+# Seconds. If nothing at all arrives for 12 seconds, the browser knows the line is dead and reconnects.
+HEARTBEAT = 4
 
 user_limit = RateLimit(limit=20, seconds=60)
 # Every message costs money, and anyone can make a test user. This caps the day.

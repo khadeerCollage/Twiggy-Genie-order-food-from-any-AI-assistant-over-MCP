@@ -10,13 +10,14 @@ export class ApiError extends Error {
   }
 }
 
-async function send(path: string, method: string, body?: unknown): Promise<Response> {
+async function send(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
   } catch {
     throw new ApiError(0, "Can't reach Twiggy. Check your internet connection and try again.");
@@ -36,21 +37,41 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
+/** Like api(), but gives up after a few seconds, for trying again on a bad connection. */
+export async function quickApi<T>(path: string): Promise<T> {
+  return (await send(path, "GET", undefined, AbortSignal.timeout(8000))).json();
+}
+
+// The server writes something at least every 4 seconds, so a longer silence
+// means that the connection is dead, even if the browser hasn't noticed.
+const SILENCE = 12_000;
+
+function orSilence<T>(reading: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("The connection went silent.")), SILENCE);
+    reading.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /** Send a message to Genie and get each event as it arrives. */
 export async function* askGenie(message: string): AsyncGenerator<GenieEvent> {
   const response = await send("/chat", "POST", { message });
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let waiting = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    waiting += value;
-    // Events end with an empty line. The last piece may be half an event, so it waits.
-    const events = waiting.split("\n\n");
-    waiting = events.pop()!;
-    for (const event of events) {
-      if (event.startsWith("data: ")) yield JSON.parse(event.slice(6));
+  try {
+    while (true) {
+      const { done, value } = await orSilence(reader.read());
+      if (done) return;
+      waiting += value;
+      // Events end with an empty line. The last piece may be half an event, so it waits.
+      const events = waiting.split("\n\n");
+      waiting = events.pop()!;
+      for (const event of events) {
+        if (event.startsWith("data: ")) yield JSON.parse(event.slice(6));
+      }
     }
+  } finally {
+    reader.cancel().catch(() => {}); // lets go of a dead connection
   }
 }
 

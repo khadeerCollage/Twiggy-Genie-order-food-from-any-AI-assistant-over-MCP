@@ -159,7 +159,10 @@ class CartOut(BaseModel):
     total: int = Field(description="Rupees. There are no extra fees")
     eta_minutes: int | None
     diet: str = Field(description="The diet being applied: the stricter of the profile and the chat")
-    allergens: list[str] = Field(description="Allergies being applied, from the profile and the chat")
+    # Not "allergens": an AI read that as "this food contains peanut" and refused a safe dish.
+    allergens_kept_out: list[str] = Field(
+        description="The user's own allergies, not what the dishes contain. Their dishes are already checked"
+    )
     warnings: list[str]
 
 

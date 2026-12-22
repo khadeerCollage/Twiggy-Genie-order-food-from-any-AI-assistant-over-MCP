@@ -179,7 +179,7 @@ def report(records: list[dict], url: str) -> str:
         f"| Cost of one case, average | ${statistics.mean(sum(map(cost, r['turns'])) for r in run):.4f} |",
         f"| Cost of the whole run | ${sum(map(cost, turns)):.2f} |",
         f"| Replies by model | {', '.join(f'{model}: {count}' for model, count in models.most_common())} |",
-        f"| Started again because no AI model answered | {sum(r['attempts'] - 1 for r in run)} |",
+        f"| Started again: AI busy, or connection lost | {sum(r['attempts'] - 1 for r in run)} |",
         f"| Could not be run at all | {len(records) - len(run)} |",
     ]
     failed = [r for r in run if r["failures"] or r["violations"]]

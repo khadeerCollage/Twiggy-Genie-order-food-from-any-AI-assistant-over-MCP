@@ -68,7 +68,7 @@ async def follow_order(order_id: int, user: CurrentUser, db: Db) -> StreamingRes
                 last = order.status
                 yield f"data: {order.model_dump_json()}\n\n"
             else:
-                yield ": waiting\n\n"  # keeps proxies from closing a quiet stream
+                yield "event: still_here\ndata: {}\n\n"  # so the browser can tell a quiet order from a dead line
             if order.status in ("DELIVERED", "CANCELLED"):
                 return
             await asyncio.sleep(CHECK_EVERY)

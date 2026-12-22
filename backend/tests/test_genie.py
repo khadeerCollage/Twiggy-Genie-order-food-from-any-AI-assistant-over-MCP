@@ -200,7 +200,7 @@ def test_an_allergy_is_kept_even_if_the_ai_ignores_it(talk):
     turn = user.say("lemon rice, but I'm allergic to peanuts", [lemon_rice], "Sorry, it has peanuts.")
     assert "contains peanut" in turn.event("tool_result")["summary"]
     assert user.cart() == {}
-    assert user.get("/cart").json()["allergens"] == ["peanut"]
+    assert user.get("/cart").json()["allergens_kept_out"] == ["peanut"]
 
 
 def test_the_price_the_user_said_is_enforced_by_code(talk, ai):

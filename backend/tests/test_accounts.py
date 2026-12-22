@@ -132,7 +132,7 @@ def test_users_only_ever_see_themselves(client, call_tool, new_token):
         async def one(city):
             reply = await asyncio.to_thread(client.get, "/api/profile", headers=bearer(tokens[city]))
             tool = await asyncio.to_thread(call_tool, "view_cart", None, tokens[city])
-            seen_by_tool = tool.json()["result"]["structuredContent"]["allergens"]
+            seen_by_tool = tool.json()["result"]["structuredContent"]["allergens_kept_out"]
             return reply.json()["city"] == city and seen_by_tool == allergies[city]
 
         return await asyncio.gather(*(one(city) for city in list(tokens) * 10))

@@ -28,7 +28,7 @@ export type Cart = {
   total: number;
   eta_minutes: number | null;
   diet: string;
-  allergens: string[];
+  allergens_kept_out: string[];
   warnings: string[];
 };
 

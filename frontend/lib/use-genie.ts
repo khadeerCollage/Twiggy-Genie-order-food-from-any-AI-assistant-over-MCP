@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { api, ApiError, askGenie, errorText } from "./api";
+import { api, ApiError, askGenie, errorText, quickApi } from "./api";
 import type { Cart, Dish, GenieEvent, Order } from "./types";
 
 export type Step = { id: number; name: string; arguments: Record<string, unknown>; ok?: boolean; summary?: string };
@@ -102,6 +102,27 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
       }
     }
 
+    /** The server always finishes and saves a reply. If the connection died, we fetch it from there. */
+    async function fetchReply(): Promise<boolean> {
+      const giveUp = Date.now() + 90_000;
+      while (Date.now() < giveUp) {
+        try {
+          const chat = await quickApi<SavedChat>("/chat");
+          if (!chat.answering) {
+            const [asked, reply] = chat.messages.slice(-2);
+            if (asked?.content !== text.trim() || reply?.role !== "assistant") return false;
+            change((m) => ({ ...m, text: reply.content }));
+            setWaitingForYes(chat.waiting_for_yes);
+            return true;
+          }
+        } catch {
+          // Still no connection. Try again.
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      return false;
+    }
+
     let finished = false;
     try {
       for await (const event of askGenie(text.trim())) {
@@ -111,8 +132,9 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
       if (!finished) throw new Error("cut off");
     } catch (error) {
       // Once the reply is complete, a connection error no longer matters.
+      const refused = error instanceof ApiError && error.status > 0; // 0: no answer at all, so it may have arrived
       const reason = error instanceof ApiError ? errorText(error) : CUT_OFF;
-      if (!finished) change((m) => ({ ...m, text: `${m.text}\n\n${reason}`.trim() }));
+      if (!finished && (refused || !(await fetchReply()))) change((m) => ({ ...m, text: `${m.text}\n\n${reason}`.trim() }));
     }
     setBusy(false);
     onTurnEnd();
