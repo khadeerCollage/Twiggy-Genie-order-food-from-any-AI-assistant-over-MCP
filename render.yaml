@@ -1,0 +1,18 @@
+# Render reads this file to create the backend service.
+services:
+  - type: web
+    name: twiggy-api
+    runtime: python
+    plan: free
+    region: singapore # nearest to India; can't be changed later
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # One process on purpose: the free machine is small.
+    # The proxy flags make the app see https and the real visitor address.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /healthz
+    envVars:
+      - key: TWIGGY_DATABASE_URL
+        sync: false # typed in the Render dashboard, never stored here
+      - key: TWIGGY_PROBE_TOKEN
+        sync: false # same
