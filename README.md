@@ -96,6 +96,22 @@ cd backend && python -m pytest
 python -m scripts.smoke https://twiggy-genie-teal.vercel.app   # checks a running server
 ```
 
+## Evals
+
+`evals/` runs 52 real conversations against a running server: the 40 sample requests and 12 harder ones of our own (edits, prompt injections, an allergy mentioned only in chat, Hinglish, cancelling).
+
+```bash
+cd backend
+python -m evals.run --url https://twiggy-genie-teal.vercel.app
+```
+
+- **Code is the judge, not another AI.** After every message it reads the real cart and orders, and checks them against the raw dataset files. It shares no code with our guardrails.
+- 17 of the 40 requests are impossible as asked, for example chicken biryani in Delhi. There, the only right answer is to say so. Inventing or quietly swapping a dish is a failure.
+- "Without help" is the honest score. If Genie asks a question it didn't need, the runner says "you choose" once and counts that separately.
+
+<!-- eval results -->
+<!-- end of eval results -->
+
 ## Choices we made where the brief is open
 
 - Delivery time is the slowest dish's preparation plus straight-line distance at 25 km/h, from the city centre.

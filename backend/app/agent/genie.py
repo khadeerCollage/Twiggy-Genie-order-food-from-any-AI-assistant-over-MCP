@@ -46,6 +46,8 @@ class Genie:
         self.outcome = "info"  # question, preview, unavailable, ordered, info or error
         self.awaiting: str | None = None  # the confirmation id a "yes" will use
         self.last_offer: str | None = None
+        self.something_missing = False  # a search found nothing, or a tool refused
+        self.told_to_order = False
         self.dishes: dict[str, dict] = {}  # safe dishes the tools returned in this turn
         self.price_limit: int | None = None
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
@@ -60,6 +62,7 @@ class Genie:
             if constraints.allergens or constraints.diet:
                 await cart_service.tighten_rules(db, self.user_id, constraints.allergens, constraints.diet)
         self.price_limit = before.price_limit
+        self.told_to_order = before.just_asked  # after a question, offering a few dishes is right
 
         try:
             headers = {"Authorization": f"Bearer {self.token}"}
@@ -123,7 +126,8 @@ class Genie:
             calls = sorted(reply.tool_calls, key=lambda call: call["function"]["name"] == "preview_order")
             asked = [(call["function"]["name"], call["function"]["arguments"]) for call in calls]
             for call in calls:
-                if asked == previous_calls:
+                # offer_alternatives may be repeated: that is how the AI insists on a list.
+                if asked == previous_calls and call["function"]["name"] != "offer_alternatives":
                     result = "You just made exactly this call. Use the earlier result, or do something else."
                 else:
                     result = await self.run_call(call)
@@ -197,6 +201,8 @@ class Genie:
         if data is None:
             text = text.removeprefix(f"Error executing tool {name}: ")
         self.emit({"type": "tool_result", "id": id, "ok": data is not None, "summary": summarise(name, data, text)})
+        if data is None or data.get("matching_dishes") == 0:
+            self.something_missing = True
         if data is not None:
             self.remember_dishes(data)
             if name == "add_to_cart":
@@ -231,6 +237,14 @@ class Genie:
         if unknown:
             # Every dish we show must have come from a tool, which already checked it is safe.
             return f"{', '.join(unknown)} did not come from a search in this turn. Search first, then use those ids."
+        if wanted and not self.something_missing and not self.told_to_order:
+            # The evals showed the AI listing dishes when it should have ordered.
+            # We object once. If the user really asked for a list, it can insist.
+            self.told_to_order = True
+            return (
+                "Nothing was unavailable: your search found these dishes. Pick the best one yourself, call add_to_cart "
+                "and then preview_order. Only if the user asked to see a list, call offer_alternatives again."
+            )
         dishes = [self.dishes[id] for id in dict.fromkeys(wanted)][:3]
         self.outcome = "unavailable"
         self.say(str(arguments.get("message") or "That isn't available here."), new_paragraph=True)

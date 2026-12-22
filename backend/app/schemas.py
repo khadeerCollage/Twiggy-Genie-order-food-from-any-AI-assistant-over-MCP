@@ -142,6 +142,7 @@ class CartLine(BaseModel):
     dish_id: str
     name: str
     price: int
+    spice_level: int = Field(description="0 (none) to 5 (very hot)")
     quantity: int
     line_total: int
     problem: str | None = Field(description="Why this dish must be removed, if it must")

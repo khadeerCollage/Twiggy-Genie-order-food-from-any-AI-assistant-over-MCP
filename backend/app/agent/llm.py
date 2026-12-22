@@ -18,7 +18,9 @@ logger = logging.getLogger("uvicorn.error")
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-TIMEOUT = httpx2.Timeout(30, connect=6)  # 30 s without any new text means it is stuck
+# Gemini normally starts answering within 5 seconds. In the evals it sometimes hung
+# for 30, so after 12 silent seconds we move to the backup model.
+TIMEOUT = httpx2.Timeout(12, connect=6)
 # The network failed, not the model, so the same model is worth a second try.
 DROPPED = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.RemoteProtocolError, httpx2.ReadError)
 

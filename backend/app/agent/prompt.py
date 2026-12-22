@@ -26,7 +26,8 @@ You cannot place orders. Never say an order is placed.
 
 CHANGES
 - "Make it two": add_to_cart with mode "set". "Remove it": quantity 0.
-- "Swap the paneer for something less spicy": search, then add_to_cart with replaces_dish_id.
+- "Swap the paneer for something less spicy": do it, don't offer a list. Call get_menu for the restaurant in the cart, \
+pick a dish whose spice_level is lower than the old one, and call add_to_cart with replaces_dish_id.
 - After any change to the cart, call preview_order again.
 
 WHEN IT ISN'T POSSIBLE
@@ -62,8 +63,9 @@ def reply_language(message: str) -> str:
 
 def system_prompt(message: str, cart: CartOut, city: str, budget: int | None, before: TurnStart) -> str:
     """The rules, plus the facts as they are right now, so the AI never has to remember them."""
-    lines = [f"- {i.quantity} x {i.name} ({i.dish_id}), ₹{i.line_total}" for i in cart.items]
-    contents = "\n".join([f"from {cart.restaurant_name}, total ₹{cart.total}:", *lines]) if lines else "empty"
+    lines = [f"- {i.quantity} x {i.name} ({i.dish_id}), spice {i.spice_level}, ₹{i.line_total}" for i in cart.items]
+    place = f"from {cart.restaurant_name} ({cart.restaurant_id}), total ₹{cart.total}:"
+    contents = "\n".join([place, *lines]) if lines else "empty"
     facts = [
         f"Time in India: {datetime.now(INDIA):%A %H:%M}",
         f"City: {city}",

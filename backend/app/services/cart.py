@@ -62,6 +62,7 @@ def describe_cart(user: User, cart: Cart, lines: list[Line]) -> CartOut:
                 dish_id=dish.id,
                 name=dish.name,
                 price=dish.price,
+                spice_level=dish.spice_level,
                 quantity=item.quantity,
                 line_total=item.quantity * dish.price,
                 problem=" ".join(problems_with(dish, place, rules)) or None,

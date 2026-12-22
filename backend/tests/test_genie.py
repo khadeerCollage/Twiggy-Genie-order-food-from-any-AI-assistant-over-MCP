@@ -19,6 +19,7 @@ from app.routers import chat as chat_route
 SEARCH = ("search_restaurants", {"query": "masala dosa", "limit": 20})
 ADD = ("add_to_cart", {"dish_id": "D0001"})  # ₹343
 PREVIEW = ("preview_order", {})
+NOTHING = ("search_restaurants", {"query": "paneer biryani"})  # not sold in Bengaluru
 
 
 class FakeAi:
@@ -161,10 +162,19 @@ def test_the_ai_cannot_place_an_order(talk, ai):
 def test_the_ai_cannot_offer_invented_dishes(talk, ai):
     invented = ("offer_alternatives", {"message": "Try this", "dish_ids": ["D0001"]})
     real = ("offer_alternatives", {"message": "Not available. Try this", "dish_ids": ["d0001", "D0001"]})
-    turn = talk().say("paneer biryani", [invented], [SEARCH], [real])
+    turn = talk().say("paneer biryani", [invented], [NOTHING, SEARCH], [real])
     assert "did not come from a search" in ai.seen[1][0][-1]["content"]
     assert turn.outcome == "unavailable"
     assert [dish["dish_id"] for dish in turn.event("alternatives")["dishes"]] == ["D0001"]
+
+
+def test_the_ai_is_told_to_order_instead_of_listing(talk, ai):
+    """Eval case S30: 111 dishes fitted, but it listed three and stopped."""
+    offer = ("offer_alternatives", {"message": "Some options", "dish_ids": ["D0001"]})
+    turn = talk().say("masala dosa", [SEARCH], [offer], [ADD], [PREVIEW])
+    assert turn.outcome == "preview" and "Nothing was unavailable" in ai.seen[2][0][-1]["content"]
+    # "Show me some dosas" is a fair reason to list them, so asking twice works.
+    assert talk().say("show me dosas", [SEARCH], [offer], [offer]).outcome == "unavailable"
 
 
 def test_an_allergy_is_kept_even_if_the_ai_ignores_it(talk):
@@ -232,7 +242,7 @@ def test_only_one_question_in_a_row(talk, ai):
 
 def test_offered_dishes_are_remembered_for_one_message(talk, ai):
     user = talk()
-    user.say("paneer biryani", [SEARCH], [("offer_alternatives", {"message": "No.", "dish_ids": ["D0001"]})])
+    user.say("paneer biryani", [NOTHING], [SEARCH], [("offer_alternatives", {"message": "No.", "dish_ids": ["D0001"]})])
     user.say("the first one", "ok")
     assert "Mysore Masala Dosa (D0001, ₹343)" in ai.seen[-1][0][0]["content"]
     user.say("hm", "ok")
@@ -263,6 +273,14 @@ def test_history_and_current_facts_are_sent(talk, ai):
     assert [m["role"] for m in user.get("/chat").json()["messages"]] == ["user", "assistant"] * 2
     assert user.client.delete("/api/chat", headers=user.headers).status_code == 204
     assert user.get("/chat").json() == {"messages": [], "waiting_for_yes": False}
+
+
+def test_the_cart_facts_are_enough_for_a_swap(talk, ai):
+    user = talk()
+    user.say("dosa", [ADD], [PREVIEW])
+    user.say("swap it", "ok")
+    facts = ai.seen[-1][0][0]["content"]
+    assert "from Chaat Hub 1 (R001)" in facts and "Mysore Masala Dosa (D0001), spice 4" in facts
 
 
 # ---- When things go wrong ----
