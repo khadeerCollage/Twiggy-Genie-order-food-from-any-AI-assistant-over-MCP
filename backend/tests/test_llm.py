@@ -6,7 +6,13 @@ import json
 import httpx2
 import pytest
 
+from app.agent import llm
 from app.agent.llm import GEMINI_URL, NO_SIGNATURE, Conversation, LlmError, Provider, Reply, simple_schema
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(llm, "PAUSE", 0)
+
 
 MAIN = Provider("https://ai.example/main", "secret-key", "main")
 BACKUP = Provider("https://ai.example/backup", "secret-key", "backup")
@@ -97,6 +103,15 @@ def test_when_everything_fails():
         ask({"main": (500, ""), "backup": (500, "")})
     with pytest.raises(LlmError, match="No AI model"):
         ask({}, options=())
+
+
+def test_when_all_are_busy_everyone_gets_one_more_chance():
+    busy, answer = (503, "high demand"), (200, sse(delta(content="ok")))
+    parts, sent = ask({"main": [busy, answer], "backup": busy})
+    assert parts[-1].model == "main"
+    assert [request["model"] for request in sent] == ["main", "backup", "main"]
+    with pytest.raises(LlmError):  # but not for ever
+        ask({"main": busy, "backup": busy})
 
 
 def test_half_an_answer_is_not_started_again():

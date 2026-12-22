@@ -11,7 +11,10 @@ from app.services.users import find_user_by_token
 
 SESSION_COOKIE = "twiggy_session"
 
-Db = Annotated[AsyncSession, Depends(get_db)]
+# scope="function" gives the connection back when the route returns. The default
+# waits until the whole response is sent, so every live stream (a chat, a tracked
+# order) would hold one of our 10 connections for minutes.
+Db = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 def request_token(request: Request) -> str | None:

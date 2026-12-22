@@ -5,6 +5,7 @@ small client over plain HTTP covers both. We don't use a vendor SDK: importing
 one takes seconds on Render's small machine, and this is easier to read.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -21,6 +22,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # Gemini normally starts answering within 5 seconds. In the evals it sometimes hung
 # for 30, so after 12 silent seconds we move to the backup model.
 TIMEOUT = httpx2.Timeout(12, connect=6)
+PAUSE = 2  # seconds before the second round
 # The network failed, not the model, so the same model is worth a second try.
 DROPPED = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.RemoteProtocolError, httpx2.ReadError)
 
@@ -63,6 +65,8 @@ class Conversation:
 
     def __init__(self, options: list[Provider] | None = None, transport: httpx2.AsyncBaseTransport | None = None):
         self.options = providers() if options is None else options
+        # "Busy" often lasts only a moment, so everyone gets one more chance.
+        self.second_round = list(self.options)
         self.http = httpx2.AsyncClient(timeout=TIMEOUT, transport=transport)
 
     async def close(self) -> None:
@@ -88,6 +92,9 @@ class Conversation:
                     continue
                 retried = False
                 self.options.pop(0)
+                if not self.options and self.second_round:
+                    self.options, self.second_round = self.second_round, []
+                    await asyncio.sleep(PAUSE)
                 if self.options:
                     replace_signatures(messages, self.options[0])
         raise LlmError("No AI model is available.")
