@@ -24,8 +24,13 @@ from evals.oracle import ASKED_FOR
 RESULTS = Path(__file__).parent / "results"
 MAX_TURNS = 6
 ATTEMPTS = 4  # when no AI model answers (a rate limit), wait and start the case again
-# Dollars for 1 million tokens (input, output). From Google's pricing page, December 2026.
-PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.1-flash-lite": (0.25, 1.50)}
+# Dollars for 1 million tokens (input, output). From both companies' pricing pages, December 2026.
+# Repeated input is cheaper with Claude (its cache), so its real cost is a little lower than we report.
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+}
 
 
 class NoAnswer(Exception):

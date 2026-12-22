@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Order food from any AI assistant, over MCP.
+Order food from any AI assistant, over MCP. How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **Live link:** https://twiggy-genie-teal.vercel.app · **MCP endpoint:** https://twiggy-genie-teal.vercel.app/mcp
 
@@ -11,7 +11,7 @@ Order food from any AI assistant, over MCP.
 | Login, profile, test tokens (M1) | Done |
 | Commerce API: search, cart, orders, status simulator (M2) | Done |
 | MCP server with 8 tools (M3) | Done |
-| Genie agent (M4) | Done |
+| Genie agent (M4) | Done. Claude Haiku 5.5, with Gemini as the backup |
 | Streaming replies with a tool trace (G1) | Done |
 | "Your usual" from past orders (G2) | Done |
 | Live order tracking in the chat (G3) | Done |
@@ -21,6 +21,16 @@ Order food from any AI assistant, over MCP.
 | Bonus: group orders by a shared link | Done. Each friend's dishes are checked against that friend's own diet and allergies |
 | Guardrails in code (M5) | Done |
 | Evals (M6) | Done |
+
+## Try it
+
+No login is needed: open the [live link](https://twiggy-genie-teal.vercel.app) and press **Try it as a guest**. Every guest gets a private account (vegetarian, Bengaluru), and the diet, allergies and budget can be changed on the Profile page. You can also sign up with any email address, because none is ever sent.
+
+Things to say to Genie:
+
+- "order something spicy under 300, no peanuts", then "make it two", then "yes"
+- "mujhe kuch meetha chahiye, 200 ke andar"
+- "chicken biryani" as a vegetarian, or "order from Spice House 7", which doesn't exist
 
 ## Get a test token
 
@@ -80,7 +90,7 @@ cd backend
 python -m venv .venv
 .venv/Scripts/activate            # on Mac or Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env              # then put your database address and Gemini key in it
+cp .env.example .env              # then put your database address and a Claude or Gemini key in it
 python -m scripts.seed            # makes the tables and loads the dataset
 uvicorn app.main:app --port 8000
 ```
@@ -157,3 +167,21 @@ Every conversation is saved in `backend/evals/results/`.
 - A delivery is simulated and takes 5 minutes from order to door, whatever the shown time says, so a demo can follow it.
 - Allergies and diets mentioned in chat stay until the user removes them on the order slip. An AI can add such rules but never lift them.
 - The dataset doesn't label fish. For allergies without a label, we block dishes with that word in the name and warn the user.
+
+## AI usage log
+
+The brief allows any AI tool. This is how AI was used.
+
+| Tool | Used for |
+|---|---|
+| Claude Code (Claude Opus) | Research, the plan, writing most of the code, tests and documents, running the evals, deploying, and finding and fixing bugs. Commits it made say so in `Co-Authored-By` |
+| Two separate Claude review agents | An independent review of the backend and one of the website. They found 32 problems |
+| Claude Haiku 5.5, Gemini 3.5 and 3.1 Flash-Lite | Genie's own AI inside the product |
+
+**Decided by me:** Python for the backend, Vercel for the website and Render for the API, Neon, Claude Haiku at medium effort for Genie, and approval of the plan before any code was written.
+
+**How the AI's work was checked:** automated tests, 52 eval conversations judged by code, attack checks on the live site, and trying it in a browser. Three things that went wrong and what caught them:
+
+- The AI ordered quietly from another restaurant when the requested one didn't exist, although its prompt forbade that. An eval caught it, and the rule moved from the prompt into code.
+- Every open chat held a database connection, so about ten viewers could have frozen the site. A review of our own streaming code caught it.
+- "is this ok", without a question mark, counted as a yes and placed an order. A review agent caught it.

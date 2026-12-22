@@ -14,5 +14,9 @@ services:
     envVars:
       - key: TWIGGY_DATABASE_URL
         sync: false # typed in the Render dashboard, never stored here
+      - key: TWIGGY_CLAUDE_API_KEY
+        sync: false # same
+      - key: TWIGGY_CLAUDE_WORKSPACE_ID
+        sync: false # not secret, but it belongs with the key
       - key: TWIGGY_GEMINI_API_KEY
         sync: false # same

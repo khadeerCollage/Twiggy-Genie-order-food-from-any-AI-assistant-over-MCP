@@ -10,6 +10,10 @@ TEST_DATABASE_URL = os.environ.get(
 )
 # Must be set before the app is imported, so the app can't pick up Neon from .env.
 os.environ["TWIGGY_DATABASE_URL"] = TEST_DATABASE_URL
+# No test may call a real AI: that costs money.
+for company in ("CLAUDE", "GEMINI", "OPENROUTER"):
+    os.environ[f"TWIGGY_{company}_API_KEY"] = ""
+os.environ["TWIGGY_CLAUDE_WORKSPACE_ID"] = ""
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

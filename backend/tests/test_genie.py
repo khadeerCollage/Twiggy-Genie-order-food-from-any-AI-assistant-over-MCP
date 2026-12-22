@@ -359,3 +359,28 @@ def test_bad_messages_and_no_login(client, talk):
     assert user.post("/chat", message="   ").status_code == 422
     assert user.post("/chat", message="x" * 1001).status_code == 422
     assert client.post("/api/chat", json={"message": "hi"}).status_code == 401
+
+
+def test_the_ai_is_told_about_the_real_latest_order(talk, ai):
+    """Claude knew it can't place orders, so it told a user that their real order didn't exist."""
+    user = talk()
+    user.say("masala dosa", [ADD], [PREVIEW])
+    assert "Latest order: none" in ai.seen[0][0][0]["content"]
+    user.say("yes")
+    turn = user.say("cancel my order", [("cancel_order", {})], "Cancelled.")
+    order = user.orders()[0]
+    facts = f"Latest order: {order['order_id']} from {order['restaurant_name']} (1 x Mysore Masala Dosa), PLACED, can still"
+    assert facts in ai.seen[-2][0][0]["content"]
+    assert turn.tools == ["cancel_order"] and order["status"] == "CANCELLED"
+
+
+def test_options_that_the_user_cannot_see_are_sent_back_once(talk, ai):
+    user = talk()
+    offer = ("offer_alternatives", {"message": "Not here.", "dish_ids": ["D0001"]})
+    turn = user.say("egg fried rice", [SEARCH], "Here are some options.", [offer])
+    assert turn.outcome == "unavailable" and turn.text.startswith("Not here.")
+    assert "Here are some options" not in turn.text and "from the app" in ai.seen[-1][0][-1]["content"]
+    # An answer to a question may stay text: the second time it is shown.
+    turn = user.say("which dosa is the spiciest?", [SEARCH], "The Mysore one.", "The Mysore one.")
+    assert turn.outcome == "info" and turn.text == "The Mysore one."
+    assert "from the app" not in json.dumps(user.get("/chat").json())

@@ -18,10 +18,11 @@ from app.agent import memory
 from app.agent.confirm import is_clear_yes
 from app.agent.constraints import read_constraints
 from app.agent.llm import Conversation, LlmError, Reply, simple_schema
-from app.agent.prompt import ASK_USER, OFFER_ALTERNATIVES, system_prompt
+from app.agent.prompt import ASK_USER, FINISH_PROPERLY, OFFER_ALTERNATIVES, system_prompt
 from app.db import new_session
 from app.models import User
 from app.services import cart as cart_service
+from app.services.orders import list_orders
 from app.services.suggestions import find_usual
 
 logger = logging.getLogger("uvicorn.error")
@@ -53,6 +54,7 @@ class Genie:
         self.something_missing = False  # a search found nothing, or a tool refused
         self.told_to_order = False
         self.told_to_be_open = False
+        self.told_to_finish = False
         self.objected = False
         self.dishes: dict[str, dict] = {}  # safe dishes the tools returned in this turn
         self.price_limit: int | None = None
@@ -114,7 +116,8 @@ class Genie:
             user = await db.get(User, self.user_id)
             cart = await cart_service.view_cart(db, self.user_id)
             usual = await find_usual(db, self.user_id)
-        prompt = system_prompt(message, cart, user.city, user.budget, before, usual)
+            orders = await list_orders(db, self.user_id, limit=1)
+        prompt = system_prompt(message, cart, user.city, user.budget, before, usual, next(iter(orders), None))
         messages = [{"role": "system", "content": prompt}, *before.history, {"role": "user", "content": message}]
         hidden = {"place_order"} | (set() if WANTS_TO_CANCEL.search(message) else {"cancel_order"})
         tools = await self.tools_for_model(hidden, may_ask=not before.just_asked)
@@ -124,7 +127,14 @@ class Genie:
         for step in range(1, MAX_STEPS + 1):
             # On the last step there are no tools, so the AI has to answer.
             last = step == MAX_STEPS or time.monotonic() > deadline
-            reply = await self.ask_model(messages, [] if last else tools)
+            # Once dishes were found, we read the AI's text before the user does.
+            check_first = bool(self.dishes) and not self.told_to_finish and not last
+            reply = await self.ask_model(messages, [] if last else tools, silent=check_first)
+            if check_first and not reply.tool_calls and reply.message["content"]:
+                # In the evals the AI wrote "Here are some options", but the user can't see its search results.
+                self.told_to_finish = self.told_to_order = True
+                messages += [reply.message, {"role": "user", "content": FINISH_PROPERLY}]
+                continue
             if not reply.tool_calls or last:
                 if not self.said:
                     self.say(SORRY)
@@ -146,7 +156,7 @@ class Genie:
             previous_calls = None if self.objected else asked
             self.objected = False
 
-    async def ask_model(self, messages: list[dict], tools: list[dict]) -> Reply:
+    async def ask_model(self, messages: list[dict], tools: list[dict], silent: bool = False) -> Reply:
         self.stats["model_calls"] += 1
         first = True
         async for part in self.conversation.ask(messages, tools):
@@ -156,8 +166,9 @@ class Genie:
                 if part.model not in self.stats["models"]:
                     self.stats["models"].append(part.model)
                 return part
-            self.say(part, new_paragraph=first)
-            first = False
+            if not silent:
+                self.say(part, new_paragraph=first)
+                first = False
         raise LlmError("The model sent nothing.")
 
     async def tools_for_model(self, hidden: set[str], may_ask: bool) -> list[dict]:

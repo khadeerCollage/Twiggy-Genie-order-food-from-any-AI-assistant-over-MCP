@@ -1,8 +1,9 @@
-"""Talk to the AI model.
+"""Talk to the AI model, and move to a backup when it fails.
 
-Gemini and OpenRouter both accept the same "chat completions" format, so one
-small client over plain HTTP covers both. We don't use a vendor SDK: importing
-one takes seconds on Render's small machine, and this is easier to read.
+Claude is Genie's main AI (see claude.py). Gemini and OpenRouter are backups.
+Those two accept the same "chat completions" format, so one small client over
+plain HTTP covers both. We don't use a vendor SDK: importing one takes seconds
+on Render's small machine, and this is easier to read.
 """
 
 import asyncio
@@ -13,13 +14,15 @@ from dataclasses import dataclass, field
 
 import httpx2
 
+from app.agent.claude import CLAUDE_URL, Claude
+from app.agent.reply import LlmError, Reply
 from app.config import settings
 
 logger = logging.getLogger("uvicorn.error")
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-# Gemini normally starts answering within 5 seconds. In the evals it sometimes hung
+# A model normally starts answering within 5 seconds. In the evals Gemini sometimes hung
 # for 30, so after 12 silent seconds we move to the backup model.
 TIMEOUT = httpx2.Timeout(12, connect=6)
 PAUSE = 2  # seconds before the second round
@@ -34,24 +37,11 @@ class Provider:
     model: str
 
 
-@dataclass
-class Reply:
-    """One complete answer from the model."""
-
-    message: dict  # exactly what goes back into the conversation
-    tool_calls: list[dict]
-    input_tokens: int = 0
-    output_tokens: int = 0
-    model: str = ""
-
-
-class LlmError(Exception):
-    """No model could answer."""
-
-
 def providers() -> list[Provider]:
     """In the order we try them. Limits are counted per model, so a second Gemini model helps."""
     found = []
+    if settings.claude_api_key:
+        found.append(Provider(CLAUDE_URL, settings.claude_api_key, settings.claude_model))
     if settings.gemini_api_key:
         found.append(Provider(GEMINI_URL, settings.gemini_api_key, settings.gemini_model))
         found.append(Provider(GEMINI_URL, settings.gemini_api_key, settings.gemini_backup_model))
@@ -68,6 +58,7 @@ class Conversation:
         # "Busy" often lasts only a moment, so everyone gets one more chance.
         self.second_round = list(self.options)
         self.http = httpx2.AsyncClient(timeout=TIMEOUT, transport=transport)
+        self.claude = Claude(self.http)
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -78,7 +69,11 @@ class Conversation:
         while self.options:
             provider, started = self.options[0], False
             try:
-                async for part in self._stream(provider, messages, tools):
+                if provider.url == CLAUDE_URL:
+                    parts = self.claude.stream(provider.key, provider.model, messages, tools)
+                else:
+                    parts = self._stream(provider, messages, tools)
+                async for part in parts:
                     started = True
                     yield part
                 return
