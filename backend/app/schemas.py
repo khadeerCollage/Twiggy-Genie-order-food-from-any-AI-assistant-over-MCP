@@ -215,3 +215,17 @@ class PlaceOut(BaseModel):
     confirmation_id: str | None = Field(description="Only for a second confirmation: the new id to use")
     reasons: list[str]
     message: str
+
+
+# ---- Suggestions ----
+
+
+class Suggestion(DishOut):
+    restaurant_name: str
+    times_ordered: int
+
+
+class Suggestions(BaseModel):
+    meal: str = Field(description="breakfast, lunch, evening snacks, dinner or late night")
+    usual: list[Suggestion]
+    popular: list[Suggestion]

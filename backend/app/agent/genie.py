@@ -21,6 +21,7 @@ from app.agent.prompt import ASK_USER, OFFER_ALTERNATIVES, system_prompt
 from app.db import new_session
 from app.models import User
 from app.services import cart as cart_service
+from app.services.suggestions import find_usual
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -108,7 +109,8 @@ class Genie:
         async with new_session() as db:
             user = await db.get(User, self.user_id)
             cart = await cart_service.view_cart(db, self.user_id)
-        prompt = system_prompt(message, cart, user.city, user.budget, before)
+            usual = await find_usual(db, self.user_id)
+        prompt = system_prompt(message, cart, user.city, user.budget, before, usual)
         messages = [{"role": "system", "content": prompt}, *before.history, {"role": "user", "content": message}]
         tools = await self.tools_for_model(may_ask=not before.just_asked)
         deadline = time.monotonic() + TURN_SECONDS

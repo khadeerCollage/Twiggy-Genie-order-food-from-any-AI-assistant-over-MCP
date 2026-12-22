@@ -92,6 +92,10 @@ export default function ChatPage() {
         waitingForYes={genie.waitingForYes}
         onSend={genie.send}
         onStartOver={genie.startOver}
+        onCart={(changed) => {
+          setCart(changed);
+          setSlipOpen(true); // on a phone the slip is folded away
+        }}
       />
     </div>
   );

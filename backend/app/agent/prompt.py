@@ -1,11 +1,10 @@
 """What we tell the AI. Nothing here protects the user: that is all done in code."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 from app.agent.memory import TurnStart
-from app.schemas import CartOut
-
-INDIA = timezone(timedelta(hours=5, minutes=30))
+from app.schemas import CartOut, Suggestion
+from app.services.suggestions import INDIA, meal_at
 
 RULES = """\
 You are Genie, the food ordering assistant of Twiggy, a delivery app in India. You order food with tools.
@@ -23,6 +22,10 @@ spicy = min_spice 3, mild or light = max_spice 2, cheap = sort_by price, quick =
 2. Pick the best match yourself and call add_to_cart. Always use a dish_id from a result, never a name.
 3. Call preview_order. The system then shows the order to the user and asks for their yes.
 You cannot place orders. Never say an order is placed.
+
+THEIR USUAL
+- "The usual" means the first dish under "Usual dishes" below. Call add_to_cart with that dish_id, then preview_order.
+- If "Usual dishes" is none, say you don't know their usual yet and ask what they would like.
 
 CHANGES
 - "Make it two": add_to_cart with mode "set". "Remove it": quantity 0.
@@ -61,13 +64,18 @@ def reply_language(message: str) -> str:
     return "Hinglish" if HINGLISH_WORDS & set(message.lower().replace(",", " ").split()) else "English"
 
 
-def system_prompt(message: str, cart: CartOut, city: str, budget: int | None, before: TurnStart) -> str:
+def system_prompt(
+    message: str, cart: CartOut, city: str, budget: int | None, before: TurnStart, usual: list[Suggestion]
+) -> str:
     """The rules, plus the facts as they are right now, so the AI never has to remember them."""
     lines = [f"- {i.quantity} x {i.name} ({i.dish_id}), spice {i.spice_level}, ₹{i.line_total}" for i in cart.items]
     place = f"from {cart.restaurant_name} ({cart.restaurant_id}), total ₹{cart.total}:"
     contents = "\n".join([place, *lines]) if lines else "empty"
+    now = datetime.now(INDIA)
+    habits = [f"{d.name} ({d.dish_id}) from {d.restaurant_name}, ordered {d.times_ordered} times" for d in usual]
     facts = [
-        f"Time in India: {datetime.now(INDIA):%A %H:%M}",
+        f"Time in India: {now:%A %H:%M}, time for {meal_at(now)[0]}",
+        f"Usual dishes: {'; '.join(habits) or 'none'}",
         f"City: {city}",
         f"Diet: {cart.diet}",
         f"Allergies: {', '.join(cart.allergens) or 'none'}",

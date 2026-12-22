@@ -74,3 +74,6 @@ export type GenieEvent =
   | { type: "order"; order: Order }
   | { type: "error"; message: string }
   | { type: "done"; outcome: string };
+
+export type Suggestion = Dish & { times_ordered: number };
+export type Suggestions = { meal: string; usual: Suggestion[]; popular: Suggestion[] };

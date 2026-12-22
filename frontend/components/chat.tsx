@@ -1,16 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { rupees } from "@/lib/api";
+import type { Cart } from "@/lib/types";
 import type { Message, Step } from "@/lib/use-genie";
-import { VegMark } from "./veg-mark";
-
-const EXAMPLES = [
-  "Something spicy under 300 that arrives in 30 minutes",
-  "Masala dosa for two",
-  "A light lunch, no dairy",
-  "Bhai, kuch meetha khilao",
-];
+import { LANGUAGES, useListening, useSpeaking } from "@/lib/use-voice";
+import { DishList } from "./dish-list";
+import { Suggestions } from "./suggestions";
 
 const TOOL_LABELS: Record<string, string> = {
   search_restaurants: "Searched restaurants",
@@ -30,6 +25,7 @@ export function Chat({
   waitingForYes,
   onSend,
   onStartOver,
+  onCart,
 }: {
   messages: Message[];
   busy: boolean;
@@ -37,11 +33,24 @@ export function Chat({
   waitingForYes: boolean;
   onSend: (text: string) => void;
   onStartOver: () => void;
+  onCart: (cart: Cart) => void;
 }) {
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const last = messages[messages.length - 1];
+
+  const [language, setLanguage] = useState(LANGUAGES[0].code);
+  const [readAloud, setReadAloud] = useState(false);
+  const listening = useListening(setDraft);
+  const { supported: canSpeak, speak, silence } = useSpeaking();
+  const wasBusy = useRef(false);
+
+  // Read a reply once, when it is complete.
+  useEffect(() => {
+    if (wasBusy.current && !busy && readAloud && last?.from === "genie") speak(last.text);
+    wasBusy.current = busy;
+  }, [busy, readAloud, last, speak]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -50,6 +59,8 @@ export function Chat({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !draft.trim()) return;
+    listening.stop();
+    silence();
     onSend(draft);
     setDraft("");
   }
@@ -57,7 +68,7 @@ export function Chat({
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
       <div role="log" aria-live="polite" aria-busy={busy} className="min-h-0 flex-1 space-y-5 overflow-y-auto py-2 pr-2">
-        {loaded && messages.length === 0 && <EmptyChat onPick={onSend} />}
+        {loaded && messages.length === 0 && <Suggestions onPick={onSend} onCart={onCart} />}
         {messages.length > 0 && (
           <button className="link" disabled={busy} onClick={onStartOver}>
             Start a new chat
@@ -85,7 +96,7 @@ export function Chat({
         <div ref={end} />
       </div>
 
-      <form onSubmit={submit} className="flex gap-2 pt-2 pb-4">
+      <form onSubmit={submit} className="flex gap-2 pt-2 pb-2">
         <label htmlFor="message" className="sr-only">
           Message to Genie
         </label>
@@ -99,29 +110,56 @@ export function Chat({
           placeholder={waitingForYes ? "Say yes, or what to change" : "What do you feel like eating?"}
           className="field min-w-0 flex-1"
         />
+        {listening.supported && (
+          <button
+            type="button"
+            className={listening.listening ? "button" : "button-quiet"}
+            aria-pressed={listening.listening}
+            onClick={() => (listening.listening ? listening.stop() : listening.start(language))}
+          >
+            {listening.listening ? "Stop" : "Speak"}
+          </button>
+        )}
         <button className="button" disabled={busy || !draft.trim()}>
           Send
         </button>
       </form>
+      <div className="flex min-h-9 flex-wrap items-center gap-x-5 gap-y-1 pb-3 text-soft">
+        {listening.supported && (
+          <label className="flex items-center gap-2">
+            Speak in
+            <select
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              disabled={listening.listening}
+              className="rounded border border-soft bg-white px-1 py-0.5 text-ink"
+            >
+              {LANGUAGES.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {canSpeak && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={readAloud}
+              onChange={(event) => {
+                setReadAloud(event.target.checked);
+                if (!event.target.checked) silence();
+              }}
+            />
+            Read replies aloud
+          </label>
+        )}
+        <span role="status" className="text-chilli">
+          {listening.problem}
+        </span>
+      </div>
     </section>
-  );
-}
-
-function EmptyChat({ onPick }: { onPick: (text: string) => void }) {
-  return (
-    <div className="max-w-lg pt-4">
-      <h1 className="text-4xl leading-tight font-extrabold text-balance [font-stretch:85%]">What do you feel like eating?</h1>
-      <p className="mt-2">Name a dish, a taste, a price or a time. English, Hinglish, Hindi and Telugu all work.</p>
-      <ul className="mt-4 space-y-2">
-        {EXAMPLES.map((example) => (
-          <li key={example}>
-            <button className="link text-left" onClick={() => onPick(example)}>
-              {example}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -159,22 +197,11 @@ function ChatMessage({
         </div>
       )}
       {answerable && message.dishes.length > 0 && (
-        <ul className="space-y-2">
-          {message.dishes.map((dish) => (
-            <li key={dish.dish_id} className="flex items-center gap-3 rounded-md bg-white px-3 py-2">
-              <VegMark type={dish.veg_type} />
-              <span className="flex-1">
-                <span className="font-semibold">{dish.name}</span>, {rupees(dish.price)}
-                <span className="block text-soft">
-                  {dish.restaurant_name}, {dish.eta_minutes} min
-                </span>
-              </span>
-              <button className="button-quiet" onClick={() => onSend(`Get me the ${dish.name} from ${dish.restaurant_name}`)}>
-                Choose
-              </button>
-            </li>
-          ))}
-        </ul>
+        <DishList
+          dishes={message.dishes}
+          button="Choose"
+          onChoose={(dish) => onSend(`Get me the ${dish.name} from ${dish.restaurant_name}`)}
+        />
       )}
     </div>
   );

@@ -5,8 +5,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.deps import CurrentUser, Db
-from app.schemas import Id, MenuResult, SearchResult
-from app.services import catalogue
+from app.schemas import Id, MenuResult, SearchResult, Suggestions
+from app.services import catalogue, suggestions
 
 router = APIRouter(prefix="/api")
 
@@ -45,3 +45,8 @@ async def search_restaurants(
 @router.get("/restaurants/{restaurant_id}/menu")
 async def read_menu(restaurant_id: Id, user: CurrentUser, db: Db) -> MenuResult:
     return await catalogue.get_menu(db, user.id, restaurant_id)
+
+
+@router.get("/suggestions")
+async def read_suggestions(user: CurrentUser, db: Db) -> Suggestions:
+    return await suggestions.suggest(db, user.id)

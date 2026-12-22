@@ -13,7 +13,12 @@ Order food from any AI assistant, over MCP.
 | MCP server with 8 tools (M3) | Done |
 | Genie agent (M4) | Done |
 | Streaming replies with a tool trace (G1) | Done |
+| "Your usual" from past orders (G2) | Done |
 | Live order tracking in the chat (G3) | Done |
+| Bonus: Hinglish, Hindi and Telugu | Done |
+| Bonus: voice in and out | Done, in browsers with speech support such as Chrome |
+| Bonus: suggestions by time of day | Done |
+| Bonus: group orders | Not built. They clash with one cart and one allergy list per user |
 | Guardrails in code (M5) | Done |
 | Evals (M6) | Done |
 

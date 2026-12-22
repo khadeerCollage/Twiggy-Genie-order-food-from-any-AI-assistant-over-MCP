@@ -4,6 +4,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code: string | null = null,
   ) {
     super(message);
   }
@@ -24,11 +25,8 @@ async function send(path: string, method: string, body?: unknown): Promise<Respo
   if (response.status === 401 && path !== "/profile" && path !== "/auth/login") window.location.reload();
   if (!response.ok) {
     // Our backend always explains itself in `detail`. A proxy error page doesn't.
-    const detail = await response.json().then(
-      (data) => data.detail,
-      () => null,
-    );
-    throw new ApiError(response.status, detail ?? "Twiggy isn't answering. Try again in a minute.");
+    const { detail = null, code = null } = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, detail ?? "Twiggy isn't answering. Try again in a minute.", code);
   }
   return response;
 }
@@ -56,7 +54,16 @@ export async function* askGenie(message: string): AsyncGenerator<GenieEvent> {
   }
 }
 
-export const errorText = (error: unknown) =>
-  error instanceof ApiError ? error.message : "Something went wrong. Reload the page and try again.";
+// Some refusals are worded for AI assistants, so people get their own version.
+const FOR_PEOPLE: Record<string, string> = {
+  OTHER_RESTAURANT: "One order can come from only one restaurant. Finish or empty your slip first.",
+  CART_CHANGED: "Your order changed since you reviewed it. Review it again.",
+  CONFIRMATION_EXPIRED: "That took more than 10 minutes. Review your order again.",
+};
+
+export function errorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Something went wrong. Reload the page and try again.";
+  return FOR_PEOPLE[error.code ?? ""] ?? error.message.replace(" Offer something else.", "");
+}
 
 export const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
