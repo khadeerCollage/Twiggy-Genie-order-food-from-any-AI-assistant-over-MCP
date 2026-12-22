@@ -17,6 +17,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
   const { profile, loading, problem } = useSession();
   const path = usePathname();
 
+  if (path.startsWith("/group/")) return <main>{children}</main>; // friends need no account
   if (loading) {
     return <p className="p-8 text-soft">Opening Twiggy. The first visit in a while can take up to a minute.</p>;
   }

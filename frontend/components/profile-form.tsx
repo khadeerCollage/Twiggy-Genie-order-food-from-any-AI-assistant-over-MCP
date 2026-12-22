@@ -45,7 +45,6 @@ export function ProfileForm({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const others = text("other_allergens").split(",").map((word) => word.trim());
     setSaving(true);
     setProblem(null);
     try {
@@ -53,8 +52,7 @@ export function ProfileForm({
         name: text("name"),
         address: text("address"),
         city: text("city"),
-        diet: text("diet"),
-        allergens: [...form.getAll("allergens").map(String), ...others].filter(Boolean),
+        ...readFood(form),
         budget: text("budget") ? Number(text("budget")) : null,
       };
       await onSave(fields, form);
@@ -93,6 +91,28 @@ export function ProfileForm({
           </select>
         </label>
       </div>
+      <FoodFields start={start} />
+      <label className="block max-w-xs">
+        <span className="font-semibold">Usual budget for one order, in ₹</span>
+        <input name="budget" type="number" min={1} max={100000} defaultValue={start?.budget ?? ""} className="field mt-1" />
+        <span className="text-soft">Optional. Genie asks twice before going over it.</span>
+      </label>
+      {problem && (
+        <p role="alert" className="font-semibold text-chilli">
+          {problem}
+        </p>
+      )}
+      <button className="button" disabled={saving}>
+        {saving ? "Saving…" : button}
+      </button>
+    </form>
+  );
+}
+
+/** Diet and allergies. Friends in a group order fill in the same fields. */
+export function FoodFields({ start }: { start?: { diet: string; allergens: string[] } }) {
+  return (
+    <>
       <fieldset>
         <legend className="font-semibold">What do you eat?</legend>
         <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
@@ -131,19 +151,12 @@ export function ProfileForm({
           />
         </label>
       </fieldset>
-      <label className="block max-w-xs">
-        <span className="font-semibold">Usual budget for one order, in ₹</span>
-        <input name="budget" type="number" min={1} max={100000} defaultValue={start?.budget ?? ""} className="field mt-1" />
-        <span className="text-soft">Optional. Genie asks twice before going over it.</span>
-      </label>
-      {problem && (
-        <p role="alert" className="font-semibold text-chilli">
-          {problem}
-        </p>
-      )}
-      <button className="button" disabled={saving}>
-        {saving ? "Saving…" : button}
-      </button>
-    </form>
+    </>
   );
+}
+
+export function readFood(form: FormData): { diet: string; allergens: string[] } {
+  const others = String(form.get("other_allergens") ?? "").split(",");
+  const allergens = [...form.getAll("allergens").map(String), ...others].map((word) => word.trim()).filter(Boolean);
+  return { diet: String(form.get("diet")), allergens };
 }

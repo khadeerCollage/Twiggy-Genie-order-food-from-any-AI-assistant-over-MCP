@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, errorText, rupees } from "@/lib/api";
 import type { Cart, Order, PlaceResult, Preview } from "@/lib/types";
+import { GroupLink } from "./group-link";
 
 type Reviewed = { id: string; cart: string; address: string; reasons: string[]; again: boolean };
 
@@ -60,6 +61,12 @@ export function CartSlip({
       onCart(await api<Cart>("/cart/items", "POST", { dish_id, quantity, mode: "set" }));
     });
 
+  const removeFriendItem = (person_id: string, dish_id: string) =>
+    run(async () => {
+      await api(`/cart/friends/${person_id}/${dish_id}`, "DELETE");
+      onOutOfDate();
+    });
+
   const forgetChatRules = () => run(async () => onCart(await api<Cart>("/cart/rules", "DELETE")));
 
   const review = () =>
@@ -96,13 +103,29 @@ export function CartSlip({
         <>
           <ul className="mt-3 space-y-3">
             {cart.items.map((item) => (
-              <li key={item.dish_id}>
+              <li key={`${item.person_id} ${item.dish_id}`}>
                 <div className="flex justify-between gap-3">
-                  <span className="font-semibold">{item.name}</span>
+                  <span className="font-semibold">
+                    {item.name}
+                    {item.person && <span className="block font-normal">for {item.person}</span>}
+                  </span>
                   <span className="tabular-nums">{rupees(item.line_total)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-2">
-                  {item.problem ? (
+                  {item.person_id ? (
+                    // Friends choose their own amount. The host can only take it off.
+                    <>
+                      <span>{item.quantity} x</span>
+                      <button
+                        className="button-quiet"
+                        aria-label={`Remove ${item.name} for ${item.person}`}
+                        disabled={disabled}
+                        onClick={() => removeFriendItem(item.person_id!, item.dish_id)}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  ) : item.problem ? (
                     // The food rules refuse any amount of it, so removing is the only choice.
                     <button className="button-quiet" disabled={disabled} onClick={() => setQuantity(item.dish_id, 0)}>
                       Remove
@@ -158,6 +181,7 @@ export function CartSlip({
           </div>
         </>
       )}
+      <GroupLink canStart={cart.items.length > 0} onChange={onOutOfDate} />
       {cart.warnings.map((warning) => (
         <p key={warning} className="mt-3">
           {warning}

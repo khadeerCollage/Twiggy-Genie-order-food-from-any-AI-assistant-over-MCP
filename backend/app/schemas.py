@@ -147,6 +147,8 @@ class CartLine(BaseModel):
     quantity: int
     line_total: int
     problem: str | None = Field(description="Why this dish must be removed, if it must")
+    person: str | None = Field(description="Set if a friend added it in a group order")
+    person_id: str | None
 
 
 class CartOut(BaseModel):
@@ -233,3 +235,33 @@ class Suggestions(BaseModel):
     meal: str = Field(description="breakfast, lunch, evening snacks, dinner or late night")
     usual: list[Suggestion]
     popular: list[Suggestion]
+
+
+# ---- Group orders ----
+
+
+class GroupCode(BaseModel):
+    code: str | None
+
+
+class Friend(BaseModel):
+    """Someone with the link. They have no account, so they say who they are each time."""
+
+    person_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{16,64}$")]  # made up by their browser
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30), Storable]
+    diet: Diet
+    allergens: Allergens = []
+
+
+class FriendItem(BaseModel):
+    friend: Friend
+    dish_id: Id
+    quantity: Annotated[int, Field(ge=0, le=10)]
+
+
+class GroupMenu(BaseModel):
+    host_name: str
+    restaurant: RestaurantOut
+    dishes: list[MenuDish]
+    mine: dict[str, int] = Field(description="dish_id and quantity of what this friend added")
+    warnings: list[str]

@@ -17,6 +17,8 @@ export type CartItem = {
   quantity: number;
   line_total: number;
   problem: string | null;
+  person: string | null; // a friend's name, in a group order
+  person_id: string | null;
 };
 
 export type Cart = {
@@ -77,3 +79,13 @@ export type GenieEvent =
 
 export type Suggestion = Dish & { times_ordered: number };
 export type Suggestions = { meal: string; usual: Suggestion[]; popular: Suggestion[] };
+
+export type Friend = { person_id: string; name: string; diet: string; allergens: string[] };
+export type MenuDish = Dish & { allowed: boolean; blocked_reason: string | null };
+export type GroupMenu = {
+  host_name: string;
+  restaurant: { name: string; cuisine: string };
+  dishes: MenuDish[];
+  mine: Record<string, number>;
+  warnings: string[];
+};

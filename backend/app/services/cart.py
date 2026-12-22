@@ -37,7 +37,7 @@ async def cart_lines(db: AsyncSession, user_id: int) -> list[Line]:
         .join(Dish, CartItem.dish_id == Dish.id)
         .join(Restaurant, Dish.restaurant_id == Restaurant.id)
         .where(CartItem.user_id == user_id)
-        .order_by(Dish.name, Dish.id)
+        .order_by(CartItem.person_name, CartItem.person_id, Dish.name, Dish.id)
     )
     return list(await db.execute(query))
 
@@ -51,7 +51,16 @@ def cart_eta(user: User, lines: list[Line]) -> int:
     return eta_minutes(user, lines[0][2], max(dish.prep_minutes for _, dish, _ in lines))
 
 
-def describe_cart(user: User, cart: Cart, lines: list[Line]) -> CartOut:
+def rules_for(item: CartItem, user: User, cart: Cart) -> FoodRules:
+    """In a group order everyone is protected by their own diet and allergies."""
+    if item.person_id:
+        return FoodRules(diet=item.person_diet, allergens=frozenset(item.person_allergens), city=user.city)
+    return FoodRules.for_user(user, cart)
+
+
+def describe_cart(user: User, cart: Cart, lines: list[Line], show_names: bool = False) -> CartOut:
+    """`show_names` is only for the website. A friend's name is free text from a
+    stranger, so an AI must not read it: it could contain instructions."""
     rules = FoodRules.for_user(user, cart)
     restaurant = lines[0][2] if lines else None
     return CartOut(
@@ -65,7 +74,9 @@ def describe_cart(user: User, cart: Cart, lines: list[Line]) -> CartOut:
                 spice_level=dish.spice_level,
                 quantity=item.quantity,
                 line_total=item.quantity * dish.price,
-                problem=" ".join(problems_with(dish, place, rules)) or None,
+                problem=" ".join(problems_with(dish, place, rules_for(item, user, cart))) or None,
+                person_id=item.person_id or None,
+                person=(item.person_name if show_names else "a friend") if item.person_id else None,
             )
             for item, dish, place in lines
         ],
@@ -78,10 +89,10 @@ def describe_cart(user: User, cart: Cart, lines: list[Line]) -> CartOut:
     )
 
 
-async def view_cart(db: AsyncSession, user_id: int) -> CartOut:
+async def view_cart(db: AsyncSession, user_id: int, show_names: bool = False) -> CartOut:
     user = await db.get(User, user_id)
     cart = await db.get(Cart, user_id)
-    return describe_cart(user, cart, await cart_lines(db, user_id))
+    return describe_cart(user, cart, await cart_lines(db, user_id), show_names)
 
 
 async def tighten_rules(db: AsyncSession, user_id: int, allergens: list[str], diet: str | None) -> None:
@@ -125,7 +136,8 @@ async def add_to_cart(
 
     dish_id = dish_id.strip().upper()
     user, cart = await lock_cart(db, user_id)
-    in_cart = {dish.id: (item, dish, place) for item, dish, place in await cart_lines(db, user_id)}
+    lines = await cart_lines(db, user_id)
+    in_cart = {dish.id: (item, dish, place) for item, dish, place in lines if not item.person_id}  # not the friends'
 
     # Removing needs no safety check, and must work even if the restaurant has closed.
     if quantity == 0:
@@ -154,8 +166,9 @@ async def add_to_cart(
             if quantity is None:
                 quantity = replaced.quantity  # "swap it" keeps the same number
 
-    staying = {} if start_new_cart else {id: line for id, line in in_cart.items() if line[0] is not replaced}
-    other = next((place for _, _, place in staying.values() if place.id != restaurant.id), None)
+    leaving = lines if start_new_cart else [line for line in lines if line[0] is replaced]
+    staying = {id: line for id, line in in_cart.items() if line not in leaving}
+    other = next((place for item, _, place in lines if (item, _, place) not in leaving and place.id != restaurant.id), None)
     if other:
         raise Refusal(
             "OTHER_RESTAURANT",
@@ -169,9 +182,8 @@ async def add_to_cart(
     if amount < 1 or new_quantity > MAX_QUANTITY:
         raise Refusal("BAD_QUANTITY", f"Quantity must be between 1 and {MAX_QUANTITY} (this would be {new_quantity}).")
 
-    for id, (item, _, _) in in_cart.items():
-        if id not in staying:
-            await db.delete(item)
+    for item, _, _ in leaving:
+        await db.delete(item)
     if dish_id in staying:
         staying[dish_id][0].quantity = new_quantity
     else:
@@ -212,8 +224,11 @@ def check_orderable(user: User, cart: Cart, lines: list[Line]) -> None:
     """The last safety check. The preview and place_order both run it."""
     if not lines:
         raise Refusal("EMPTY_CART", "The cart is empty. Add a dish first.")
-    rules = FoodRules.for_user(user, cart)
-    problems = [problem for _, dish, place in lines for problem in problems_with(dish, place, rules)]
+    problems = [
+        f"For a friend: {problem}" if item.person_id else problem
+        for item, dish, place in lines
+        for problem in problems_with(dish, place, rules_for(item, user, cart))
+    ]
     if problems:
         unique = " ".join(dict.fromkeys(problems))
         raise Refusal("NOT_ALLOWED", f"{unique} Remove it from the cart first. Nothing was ordered.")

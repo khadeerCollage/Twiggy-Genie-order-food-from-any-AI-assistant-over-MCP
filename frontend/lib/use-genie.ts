@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { api, ApiError, askGenie, errorText } from "./api";
 import type { Cart, Dish, GenieEvent, Order } from "./types";
 
@@ -34,10 +34,13 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
     return id;
   }, []);
 
+  const turnEnded = useEffectEvent(onTurnEnd);
+
   // The conversation is kept on the server, so a reload brings it back. If the
   // user left while Genie was answering, we look again until the reply is there.
   useEffect(() => {
     let cancelled = false;
+    let wasAnswering = false;
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
@@ -49,6 +52,8 @@ export function useGenie({ onCart, onOrder, onTurnEnd }: Listeners) {
         setBusy(chat.answering);
         setWaitingForYes(chat.waiting_for_yes);
         if (chat.answering) timer = setTimeout(load, 2000);
+        else if (wasAnswering) turnEnded(); // the reply may have changed the cart
+        wasAnswering = chat.answering;
       } catch {
         // An empty chat still works.
         if (!cancelled) setBusy(false);

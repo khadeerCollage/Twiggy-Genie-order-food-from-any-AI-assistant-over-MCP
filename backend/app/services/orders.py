@@ -1,11 +1,12 @@
 """Place, track and cancel orders."""
 
+from collections import Counter
 from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import CartItem, Confirmation, Order, OrderItem, Restaurant
+from app.models import CartItem, Confirmation, GroupLink, Order, OrderItem, Restaurant
 from app.schemas import OrderItemOut, OrderOut, PlaceOut
 from app.services.cart import (
     cart_eta,
@@ -84,12 +85,17 @@ async def place_order(db: AsyncSession, user_id: int, confirmation_id: str) -> P
     )
     db.add(order)
     await db.flush()  # gives the order an id
+    # In a group order several people may have chosen the same dish.
+    quantities = Counter()
+    for item, dish, _ in lines:
+        quantities[dish] += item.quantity
     items = [
-        OrderItem(order_id=order.id, dish_id=dish.id, name=dish.name, price=dish.price, quantity=item.quantity)
-        for item, dish, _ in lines
+        OrderItem(order_id=order.id, dish_id=dish.id, name=dish.name, price=dish.price, quantity=quantity)
+        for dish, quantity in quantities.items()
     ]
     db.add_all(items)
     await db.execute(delete(CartItem).where(CartItem.user_id == user_id))
+    await db.execute(delete(GroupLink).where(GroupLink.host_id == user_id))  # friends can't add any more
     cart.version += 1
     # Allergies and diets said in chat stay. Only the user can lift them, on the slip.
     await db.commit()

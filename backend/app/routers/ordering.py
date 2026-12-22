@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api")
 
 @router.get("/cart")
 async def read_cart(user: CurrentUser, db: Db) -> CartOut:
-    return await cart.view_cart(db, user.id)
+    return await cart.view_cart(db, user.id, show_names=True)
 
 
 @router.post("/cart/items")

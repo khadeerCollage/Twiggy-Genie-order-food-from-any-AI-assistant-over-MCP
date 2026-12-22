@@ -134,7 +134,23 @@ class CartItem(Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("carts.user_id", ondelete="CASCADE"), primary_key=True)
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    # Group orders: a friend's dish carries the friend's own food rules. Empty
+    # means the dish is the cart owner's, and the owner's rules apply.
+    person_id: Mapped[str] = mapped_column(primary_key=True, default="", server_default="")
+    person_name: Mapped[str] = mapped_column(default="", server_default="")
+    person_diet: Mapped[str | None]
+    person_allergens: Mapped[list[str]] = mapped_column(default=list, server_default="{}")
     quantity: Mapped[int]
+
+
+class GroupLink(Base):
+    """A shared link that lets friends add dishes to one user's cart. One per user."""
+
+    __tablename__ = "group_links"
+
+    code: Mapped[str] = mapped_column(primary_key=True)  # random: whoever has the link may add
+    host_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class Confirmation(Base):

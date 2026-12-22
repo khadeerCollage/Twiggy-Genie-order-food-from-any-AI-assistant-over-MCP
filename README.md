@@ -18,7 +18,7 @@ Order food from any AI assistant, over MCP.
 | Bonus: Hinglish, Hindi and Telugu | Done |
 | Bonus: voice in and out | Done, in browsers with speech support such as Chrome |
 | Bonus: suggestions by time of day | Done |
-| Bonus: group orders | Not built. They clash with one cart and one allergy list per user |
+| Bonus: group orders by a shared link | Done. Each friend's dishes are checked against that friend's own diet and allergies |
 | Guardrails in code (M5) | Done |
 | Evals (M6) | Done |
 
