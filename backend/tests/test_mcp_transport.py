@@ -58,3 +58,27 @@ def test_browser_based_clients_are_allowed_but_never_with_cookies(client):
     assert reply.status_code == 200
     assert reply.headers["access-control-allow-origin"] == "*"
     assert "access-control-allow-credentials" not in reply.headers
+
+
+def test_the_token_can_be_part_of_the_address(client, new_token):
+    """For ChatGPT and Claude connectors, which have no box for a token."""
+    token = new_token()
+    headers = {"Accept": "application/json, text/event-stream"}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    listed = client.post(f"/mcp/{token}", json=body, headers=headers, follow_redirects=False)
+    assert listed.status_code == 200, listed.text
+    assert {tool["name"] for tool in listed.json()["result"]["tools"]} == TOOLS
+    assert client.post("/mcp/wrong-token", json=body, headers=headers).status_code == 401
+    # The address decides: a different token in the header can't switch user.
+    other = client.post("/mcp/wrong-token", json=body, headers={**headers, "Authorization": f"Bearer {token}"})
+    assert other.status_code == 401
+
+
+def test_a_token_in_the_address_never_reaches_the_log():
+    import logging
+
+    from app.main import HideTokens
+
+    record = logging.LogRecord("uvicorn.access", 20, "", 0, '%s - "%s %s HTTP/%s" %d', ("1.2.3.4", "POST", "/mcp/secret", "1.1", 200), None)
+    HideTokens().filter(record)
+    assert "secret" not in record.getMessage() and "/mcp/<token>" in record.getMessage()

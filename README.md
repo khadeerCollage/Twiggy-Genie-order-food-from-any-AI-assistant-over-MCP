@@ -68,6 +68,14 @@ Cursor, in `.cursor/mcp.json`:
 }
 ```
 
+ChatGPT and Claude connectors have no box for a token. For them, put the token in the address and choose "No authentication":
+
+```
+https://twiggy-genie-teal.vercel.app/mcp/YOUR_TOKEN
+```
+
+Treat that address like a password: it acts as that user.
+
 If that address is slow on your network, the same server also answers directly at `https://twiggy-api-w0jv.onrender.com/mcp`.
 
 ## The tools

@@ -169,6 +169,7 @@ erDiagram
 | Claude first, Gemini as the backup | Genie keeps answering when one company is busy | Two message formats to support, and tests for switching in the middle of a turn |
 | Simple word search, no embeddings | Predictable, fast, free, and enough for 3,000 dishes | We maintain lists of synonyms and wish words |
 | One process, rate limits in memory | Fits the free machine | A second process would need a shared store such as Redis |
+| `/mcp/<token>` as well as `/mcp` with a header | ChatGPT and Claude connectors can't send a token header | The address is the key. We keep it out of our logs, but the hosting platform may log addresses. Tokens are per user and expire after 30 days |
 | Group friends need no account | Joining takes seconds | Whoever has the link can add dishes. Only the host can order |
 | Free hosting | No cost | Render sleeps when idle, so two monitors call `/healthz` every 5 minutes |
 

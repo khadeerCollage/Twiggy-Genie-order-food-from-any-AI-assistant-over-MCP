@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` },
       { source: "/mcp", destination: `${BACKEND_URL}/mcp` },
+      { source: "/mcp/:token", destination: `${BACKEND_URL}/mcp/:token` }, // for clients with no box for a token
     ];
   },
 };
