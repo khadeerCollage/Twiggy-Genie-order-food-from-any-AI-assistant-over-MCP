@@ -1,0 +1,166 @@
+"use client";
+
+import { useState } from "react";
+import { api, errorText, rupees } from "@/lib/api";
+import type { Cart, Order, PlaceResult, Preview } from "@/lib/types";
+
+/** The order slip. White while choosing, yellow when it needs a yes. */
+export function CartSlip({
+  cart,
+  profileAllergens,
+  waitingForYes,
+  genieBusy,
+  onCart,
+  onOrder,
+  onYes,
+}: {
+  cart: Cart;
+  profileAllergens: string[];
+  waitingForYes: boolean;
+  genieBusy: boolean;
+  onCart: (cart: Cart) => void;
+  onOrder: (order: Order) => void;
+  onYes: () => void;
+}) {
+  // The order can also be placed without Genie, so it still works if the AI is down.
+  const [pending, setPending] = useState<{ id: string; address: string; reasons: string[]; again: boolean } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const disabled = busy || genieBusy;
+  const fromChat = cart.allergens.filter((allergen) => !profileAllergens.includes(allergen));
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await action();
+    } catch (error) {
+      setProblem(errorText(error));
+      setPending(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const setQuantity = (dish_id: string, quantity: number) =>
+    run(async () => {
+      setPending(null); // the server cancels the old confirmation too
+      onCart(await api<Cart>("/cart/items", "POST", { dish_id, quantity, mode: "set" }));
+    });
+
+  const forgetChatRules = () => run(async () => onCart(await api<Cart>("/cart/rules", "DELETE")));
+
+  const review = () =>
+    run(async () => {
+      const preview = await api<Preview>("/orders/preview", "POST", {});
+      setPending({ id: preview.confirmation_id, address: preview.deliver_to, reasons: preview.reasons, again: false });
+    });
+
+  const place = () =>
+    run(async () => {
+      const result = await api<PlaceResult>("/orders", "POST", { confirmation_id: pending!.id });
+      if (result.order) {
+        setPending(null);
+        onOrder(result.order);
+      } else {
+        setPending({ ...pending!, id: result.confirmation_id!, reasons: result.reasons, again: true });
+      }
+    });
+
+  const yellow = cart.items.length > 0 && (pending !== null || waitingForYes);
+  return (
+    <section aria-label="Your order slip" className={`slip ${yellow ? "bg-slip-yellow" : "bg-slip-white"}`}>
+      <h2 className="text-xl font-extrabold">{cart.restaurant_name ?? "Your order slip"}</h2>
+      {cart.items.length === 0 ? (
+        <p className="mt-1 text-soft">Nothing on it yet. Ask Genie for a dish.</p>
+      ) : (
+        <>
+          <ul className="mt-3 space-y-3">
+            {cart.items.map((item) => (
+              <li key={item.dish_id}>
+                <div className="flex justify-between gap-3">
+                  <span className="font-semibold">{item.name}</span>
+                  <span className="tabular-nums">{rupees(item.line_total)}</span>
+                </div>
+                <div className="mt-1 flex items-center gap-2">
+                  <QuantityButton
+                    label={item.quantity === 1 ? `Remove ${item.name}` : `One less ${item.name}`}
+                    sign="−"
+                    disabled={disabled}
+                    onClick={() => setQuantity(item.dish_id, item.quantity - 1)}
+                  />
+                  <span className="min-w-6 text-center tabular-nums">{item.quantity}</span>
+                  <QuantityButton
+                    label={`One more ${item.name}`}
+                    sign="+"
+                    disabled={disabled || item.quantity >= 50}
+                    onClick={() => setQuantity(item.dish_id, item.quantity + 1)}
+                  />
+                </div>
+                {item.problem && <p className="mt-1 font-semibold text-chilli">{item.problem}</p>}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 flex justify-between border-t-2 border-dashed border-ink/40 pt-2 text-xl font-extrabold">
+            <span>Total</span>
+            <span className="tabular-nums">{rupees(cart.total)}</span>
+          </div>
+          <p className="text-soft">
+            About {cart.eta_minutes} minutes{pending ? `, to ${pending.address}` : ""}
+          </p>
+          {pending?.reasons.map((reason) => (
+            <p key={reason} className="mt-2 font-semibold">
+              {reason}
+            </p>
+          ))}
+          <div className="mt-4">
+            {pending ? (
+              <button className="button w-full" disabled={disabled} onClick={place}>
+                {pending.again ? "Yes, I'm sure. Place order" : "Place order"}
+              </button>
+            ) : waitingForYes ? (
+              <button className="button w-full" disabled={disabled} onClick={onYes}>
+                Yes, order it
+              </button>
+            ) : (
+              <button className="button w-full" disabled={disabled} onClick={review}>
+                Review order
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {cart.warnings.map((warning) => (
+        <p key={warning} className="mt-3">
+          {warning}
+        </p>
+      ))}
+      {fromChat.length > 0 && (
+        <p className="mt-3">
+          Also avoiding {fromChat.join(", ").replaceAll("_", " ")}, because you said so in chat.{" "}
+          <button className="link" disabled={disabled} onClick={forgetChatRules}>
+            Stop avoiding
+          </button>
+        </p>
+      )}
+      {problem && (
+        <p role="alert" className="mt-3 font-semibold text-chilli">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function QuantityButton(props: { label: string; sign: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      aria-label={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      className="grid size-8 place-items-center rounded-md border-[1.5px] border-ink/60 text-lg leading-none hover:bg-ink/10 disabled:opacity-40"
+    >
+      {props.sign}
+    </button>
+  );
+}

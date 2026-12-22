@@ -201,3 +201,11 @@ def test_errors_never_repeat_the_password(client):
 def test_blank_or_unstorable_text_is_refused(client, change):
     response = client.post("/api/auth/signup", json={**PERSON, "email": "blank@example.com", **change})
     assert response.status_code == 422, change
+
+
+def test_guest_gets_a_working_account(client):
+    assert client.post("/api/auth/guest").status_code == 201
+    first = client.cookies["twiggy_session"]
+    assert client.get("/api/profile").json()["name"] == "Guest"
+    client.post("/api/auth/guest")
+    assert client.cookies["twiggy_session"] != first  # everyone gets their own

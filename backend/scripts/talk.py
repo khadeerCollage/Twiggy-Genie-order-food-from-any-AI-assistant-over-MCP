@@ -19,6 +19,9 @@ def show(event: dict) -> None:
         print(f"\n  [{event['name']} {json.dumps(event['arguments'], ensure_ascii=False)}]")
     elif kind == "tool_result":
         print(f"  [{'ok' if event['ok'] else 'refused'}: {event['summary']}]")
+    elif kind == "alternatives":
+        for dish in event["dishes"]:
+            print(f"\n  - {dish['name']}, ₹{dish['price']}, {dish['restaurant_name']}", end="")
     elif kind == "error":
         print("\nERROR:", event["message"])
     elif kind == "done":

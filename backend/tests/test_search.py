@@ -125,3 +125,8 @@ def test_one_word_never_matches_a_restaurant_name(assistant):
     assert assistant("nonveg").ask("search_restaurants", query="R007")["restaurants"][0]["restaurant_id"] == "R007"
     sweet = assistant("nonveg").ask("search_restaurants", query="sweet", limit=20)["restaurants"]
     assert {place["cuisine"] for place in sweet} == {"Desserts"}
+
+
+def test_other_scripts_get_a_useful_hint(assistant):
+    message = assistant().ask("search_restaurants", query="మసాలా దోశ")["message"]
+    assert "Menus are written in English" in message and "search again" in message

@@ -5,6 +5,7 @@ are all from R001 in Bengaluru.
 """
 
 import asyncio
+import json
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -13,6 +14,7 @@ from sqlalchemy import update
 
 from app.db import new_session
 from app.models import Confirmation, Order, Restaurant, User
+from app.routers import ordering
 from app.services import orders
 from app.services.cart import lock_cart, second_yes_reasons
 from app.services.errors import Refusal
@@ -305,3 +307,23 @@ def test_login_is_needed(client):
         assert client.get(f"/api{path}").status_code == 401
     for path in ("/cart/items", "/orders/preview", "/orders", "/orders/1/cancel"):
         assert client.post(f"/api{path}", json={}).status_code == 401
+
+
+def test_live_tracking_pushes_each_change_and_then_stops(shopper, in_db, monkeypatch):
+    user = shopper()
+    placed = order(user)
+    # The clock jumps 100 seconds at every check, instead of us waiting.
+    monkeypatch.setattr(ordering, "CHECK_EVERY", 0)
+    start, checks = datetime.fromisoformat(placed["placed_at"]), []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            checks.append(1)
+            return start + timedelta(seconds=100 * (len(checks) - 2))
+
+    monkeypatch.setattr(orders, "datetime", Clock)
+    stream = user.get(f"/orders/{placed['order_id']}/events").text
+    statuses = [json.loads(line[6:])["status"] for line in stream.splitlines() if line.startswith("data: ")]
+    assert statuses == ["PLACED", "ACCEPTED", "PREPARING", "DELIVERED"]
+    assert shopper().get(f"/orders/{placed['order_id']}/events").status_code == 404

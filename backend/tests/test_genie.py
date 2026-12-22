@@ -96,11 +96,12 @@ def test_order_from_request_to_yes(talk, ai):
     assert "Mysore Masala Dosa, ₹343" in turn.text and 'Reply "yes"' in turn.text
     assert turn.event("cart")["cart"]["total"] == 343
     assert "confirmation_id" not in json.dumps(turn.events)  # the browser never needs it
-    assert user.orders() == []
+    assert user.orders() == [] and user.get("/chat").json()["waiting_for_yes"] is True
     calls_before = len(ai.seen)
     turn = user.say("yes")
     assert turn.outcome == "ordered" and turn.tools == ["place_order"]
     assert "cnf_" not in json.dumps(turn.events)
+    assert user.get("/chat").json()["waiting_for_yes"] is False
     assert len(ai.seen) == calls_before  # the AI had no part in it
     assert [order["total"] for order in user.orders()] == [343]
     # A second yes has nothing to confirm, so it is just a message.
@@ -180,10 +181,17 @@ def test_the_price_the_user_said_is_enforced_by_code(talk, ai):
     turn = user.say("dosa under 300", [ADD], [("preview_order", {"max_total": 9999})], "It is over 300.")
     assert turn.outcome == "info"
     assert "OVER_LIMIT" in ai.seen[-1][0][-1]["content"]
+    user.say("hm", "Something cheaper?")
+    assert "Limit for this order: ₹300" in ai.seen[-1][0][0]["content"]  # kept until it is met
     assert user.say("ok, under 500", [PREVIEW]).outcome == "preview"  # the latest number wins
-    user.say("yes")
-    # The limit was for that order only.
-    assert "Limit for this order: none" in (user.say("hi", "Hello!") and ai.seen[-1][0][0]["content"])
+
+
+def test_make_it_two_may_cost_more_than_the_limit_for_one(talk):
+    """Found in the browser: "under 400", then "make it two", was refused."""
+    user = talk()
+    assert user.say("dosa under 400", [ADD], [PREVIEW]).outcome == "preview"
+    make_two = ("add_to_cart", {"dish_id": "D0001", "quantity": 2, "mode": "set"})
+    assert "Total ₹686" in user.say("yes but make it two", [make_two], [PREVIEW]).text
 
 
 def test_endless_and_repeated_calls_are_stopped(talk, ai):
@@ -252,9 +260,9 @@ def test_history_and_current_facts_are_sent(talk, ai):
     assert [message["content"] for message in rest] == ["hello", "Hi there!", "again"]
     for fact in ("City: Pune", "Diet: jain", "Allergies: soy", "Usual budget: ₹500", "Cart: empty"):
         assert fact in system["content"]
-    assert [m["role"] for m in user.get("/chat").json()] == ["user", "assistant"] * 2
+    assert [m["role"] for m in user.get("/chat").json()["messages"]] == ["user", "assistant"] * 2
     assert user.client.delete("/api/chat", headers=user.headers).status_code == 204
-    assert user.get("/chat").json() == []
+    assert user.get("/chat").json() == {"messages": [], "waiting_for_yes": False}
 
 
 # ---- When things go wrong ----

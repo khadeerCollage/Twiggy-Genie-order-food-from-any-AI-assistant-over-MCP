@@ -1,9 +1,13 @@
 """Cart and order routes for the website. All the rules are in the services."""
 
+import asyncio
+
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
 from app.deps import CurrentUser, Db
 from app.schemas import AddItem, CartOut, OrderOut, PlaceIn, PlaceOut, PreviewIn, PreviewOut
+from app.db import new_session
 from app.services import cart, orders
 
 router = APIRouter(prefix="/api")
@@ -43,6 +47,33 @@ async def read_orders(user: CurrentUser, db: Db) -> list[OrderOut]:
 @router.get("/orders/{order_id}")
 async def read_order(order_id: int, user: CurrentUser, db: Db) -> OrderOut:
     return await orders.track_order(db, user.id, order_id)
+
+
+CHECK_EVERY = 5  # seconds. An order lasts 5 minutes, so this stays cheap
+
+
+@router.get("/orders/{order_id}/events")
+async def follow_order(order_id: int, user: CurrentUser, db: Db) -> StreamingResponse:
+    """Push every status change to the browser until the order is finished."""
+    user_id = user.id
+    await orders.track_order(db, user_id, order_id)  # answers 404 now, not halfway through a stream
+
+    async def events():
+        last = None
+        while True:
+            # A new short session each time: a stream must not hold a database connection.
+            async with new_session() as session:
+                order = await orders.track_order(session, user_id, order_id)
+            if order.status != last:
+                last = order.status
+                yield f"data: {order.model_dump_json()}\n\n"
+            else:
+                yield ": waiting\n\n"  # keeps proxies from closing a quiet stream
+            if order.status in ("DELIVERED", "CANCELLED"):
+                return
+            await asyncio.sleep(CHECK_EVERY)
+
+    return StreamingResponse(events(), media_type="text/event-stream")
 
 
 @router.post("/orders/{order_id}/cancel")

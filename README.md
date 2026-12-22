@@ -8,11 +8,13 @@ Order food from any AI assistant, over MCP.
 
 | Part | Status |
 |---|---|
-| Login, profile, test tokens (M1) | Backend done, screens to do |
+| Login, profile, test tokens (M1) | Done |
 | Commerce API: search, cart, orders, status simulator (M2) | Done |
 | MCP server with 8 tools (M3) | Done |
-| Genie agent (M4) | Backend done, chat screen to do |
-| Guardrails in code (M5) | Done in the backend |
+| Genie agent (M4) | Done |
+| Streaming replies with a tool trace (G1) | Done |
+| Live order tracking in the chat (G3) | Done |
+| Guardrails in code (M5) | Done |
 | Evals (M6) | To do |
 
 ## Get a test token

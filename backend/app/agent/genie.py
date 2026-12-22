@@ -20,7 +20,6 @@ from app.agent.llm import Conversation, LlmError, Reply, simple_schema
 from app.agent.prompt import ASK_USER, OFFER_ALTERNATIVES, system_prompt
 from app.db import new_session
 from app.models import User
-from app.schemas import CartOut
 from app.services import cart as cart_service
 
 logger = logging.getLogger("uvicorn.error")
@@ -84,7 +83,7 @@ class Genie:
                     awaiting=self.awaiting,
                     just_asked=self.outcome == "question",
                     last_offer=self.last_offer,
-                    ordered=self.outcome == "ordered",
+                    limit_used=self.outcome in ("preview", "ordered"),
                 )
         seconds = round(time.monotonic() - started, 2)
         self.emit({"type": "done", "outcome": self.outcome, "seconds": seconds, **self.stats})
@@ -237,7 +236,8 @@ class Genie:
         self.say(str(arguments.get("message") or "That isn't available here."), new_paragraph=True)
         if dishes:
             lines = [f"- {d['name']}, ₹{d['price']}, {d['restaurant_name']} ({d['eta_minutes']} min)" for d in dishes]
-            self.say("\n".join(["You could have:", *lines]), new_paragraph=True)
+            # The browser shows these as cards, so the list only goes into the history.
+            self.said += "\n\n" + "\n".join(["You could have:", *lines])
             self.emit({"type": "alternatives", "dishes": dishes})
             self.last_offer = "; ".join(f"{d['name']} ({d['dish_id']}, ₹{d['price']})" for d in dishes)
         return ""
@@ -312,7 +312,8 @@ def summarise(name: str, data: dict | None, error: str) -> str:
         allowed = sum(dish["allowed"] for dish in data["dishes"])
         return f"{data['restaurant']['name']}: {allowed} of {len(data['dishes'])} dishes suit you."
     if name in ("add_to_cart", "view_cart"):
-        return f"{CartOut(**data).item_count} items in the cart, ₹{data['total']}."
+        count = data["item_count"]
+        return f"{count} {'item' if count == 1 else 'items'} in the cart, ₹{data['total']}."
     if name == "preview_order":
         return f"Preview ready, ₹{data['cart']['total']}. Nothing ordered yet."
     if name == "place_order":

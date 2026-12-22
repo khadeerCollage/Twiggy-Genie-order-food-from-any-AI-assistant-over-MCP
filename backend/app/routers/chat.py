@@ -11,6 +11,7 @@ from app.agent import memory
 from app.agent.genie import Genie
 from app.agent.llm import Conversation
 from app.deps import CurrentUser, Db, request_token
+from app.models import Chat
 from app.schemas import ChatIn
 from app.services.rate_limit import RateLimit
 
@@ -73,8 +74,11 @@ async def stream(events: asyncio.Queue):
 
 
 @router.get("/chat")
-async def read_chat(user: CurrentUser, db: Db) -> list[dict]:
-    return await memory.read_messages(db, user.id, limit=50)
+async def read_chat(user: CurrentUser, db: Db) -> dict:
+    """The conversation so far, and whether Genie is waiting for a yes."""
+    chat = await db.get(Chat, user.id)
+    messages = await memory.read_messages(db, user.id, limit=50)
+    return {"messages": messages, "waiting_for_yes": bool(chat and chat.awaiting_confirmation)}
 
 
 @router.delete("/chat", status_code=204)

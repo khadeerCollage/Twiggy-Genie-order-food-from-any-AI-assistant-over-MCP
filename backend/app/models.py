@@ -192,7 +192,8 @@ class Chat(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     # Set only while the last thing Genie said was a preview. A "yes" uses it.
     awaiting_confirmation: Mapped[str | None]
-    # "Under 300", said in chat. The latest number wins; cleared after an order.
+    # "Under 300", said in chat. The latest number wins. Cleared once a
+    # preview within it was shown.
     price_limit: Mapped[int | None]
     # The dishes Genie offered last time, with their ids, so "the first one" works.
     last_offer: Mapped[str | None]

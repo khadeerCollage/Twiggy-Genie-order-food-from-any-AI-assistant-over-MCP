@@ -110,6 +110,8 @@ def read_wishes(query: str) -> tuple[str, dict]:
 
 def explain_no_match(rows: list[Row], query: str, asked_for: str, city: str) -> str:
     """Say honestly that nothing here has this name, and what comes close."""
+    if not asked_for.isascii():
+        return f"Menus are written in English. Write '{asked_for}' in English letters and search again."
     closed = sorted({r.name for _, r in match_food(rows, query) or match_restaurant(rows, query)})
     if closed:
         return f"'{asked_for}' is only at restaurants that are closed now: {', '.join(closed)}."

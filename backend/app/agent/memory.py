@@ -47,12 +47,15 @@ async def finish_turn(
     awaiting: str | None,
     just_asked: bool,
     last_offer: str | None,
-    ordered: bool,
+    limit_used: bool,
 ) -> None:
     chat = await db.get(Chat, user_id, with_for_update=True)
     chat.awaiting_confirmation, chat.just_asked, chat.last_offer = awaiting, just_asked, last_offer
-    if ordered:
-        chat.price_limit = None  # "under 300" was about that order
+    if limit_used:
+        # "Under 300" is about finding the dish. Once an order within it was
+        # shown, "make it two" must be allowed to cost more. The user still sees
+        # every new total before saying yes.
+        chat.price_limit = None
     if reply:
         db.add(ChatMessage(user_id=user_id, role="assistant", content=reply))
     await db.commit()

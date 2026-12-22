@@ -49,6 +49,18 @@ async def sign_up(body: SignUp, request: Request, response: Response, db: Db) ->
     return Profile.model_validate(user)
 
 
+@router.post("/auth/guest", status_code=201)
+async def try_as_guest(request: Request, response: Response, db: Db) -> Profile:
+    """An account without an email, so anyone can try Genie with one click."""
+    signup_limit.check(client_address(request))
+    user = add_user(db, name="Guest", address="City centre", city="Bengaluru", diet="veg", allergens=[], budget=None)
+    await add_cart(db, user)
+    token = await issue_token(db, user.id, "session", SESSION_LENGTH)
+    await db.commit()
+    set_session_cookie(response, token)
+    return Profile.model_validate(user)
+
+
 @router.post("/auth/login")
 async def log_in(body: LogIn, request: Request, response: Response, db: Db) -> Profile:
     login_limit.check(f"{client_address(request)} {body.email}")

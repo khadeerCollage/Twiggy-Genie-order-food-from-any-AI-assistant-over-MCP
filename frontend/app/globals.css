@@ -1,1 +1,99 @@
 @import "tailwindcss";
+@import "@fontsource-variable/anek-latin/standard.css";
+/* The same type family in Telugu and Hindi, for when Genie replies in them. */
+@import "@fontsource-variable/anek-telugu";
+@import "@fontsource-variable/anek-devanagari";
+
+@theme {
+  --font-sans: "Anek Latin Variable", "Anek Telugu Variable", "Anek Devanagari Variable", system-ui, sans-serif;
+
+  --color-steel: #e4eaed; /* the page: a steel thali */
+  --color-steel-dark: #c3ced3;
+  --color-ink: #13281f;
+  --color-soft: #4c6058; /* quieter text, still 4.5:1 on steel */
+  --color-leaf: #0b6340; /* the main action */
+  --color-leaf-dark: #084a30;
+  --color-turmeric: #ffc42e; /* what the user says */
+  --color-chilli: #b3261e;
+
+  /* The three copies in an Indian bill book. The colour is the order's state. */
+  --color-slip-white: #ffffff; /* still choosing */
+  --color-slip-yellow: #ffe999; /* waiting for your yes */
+  --color-slip-pink: #f9cdd8; /* placed */
+}
+
+body {
+  background: var(--color-steel);
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-leaf);
+  outline-offset: 2px;
+}
+
+button,
+a,
+summary {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@layer components {
+  /* A slip torn off the book: straight top, torn bottom edge. */
+  .slip {
+    padding: 1.25rem 1.25rem 2rem;
+    transition: background-color 250ms;
+    mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  }
+
+  .button {
+    border-radius: 0.375rem;
+    background: var(--color-leaf);
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+    color: white;
+  }
+  .button:hover:not(:disabled) {
+    background: var(--color-leaf-dark);
+  }
+  .button:disabled {
+    opacity: 0.55;
+  }
+
+  .button-quiet {
+    border-radius: 0.375rem;
+    border: 1.5px solid currentColor;
+    padding: 0.4375rem 0.9375rem;
+    font-weight: 600;
+  }
+  .button-quiet:hover:not(:disabled) {
+    background: rgb(19 40 31 / 0.08);
+  }
+
+  .field {
+    width: 100%;
+    border-radius: 0.375rem;
+    border: 1.5px solid #7d8f88;
+    background: white;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -17,7 +17,8 @@ short question. That is the only reason to ask.
 - Assume 1 of a dish unless told otherwise. "For two" means quantity 2.
 
 HOW TO ORDER
-1. search_restaurants with short words ("chicken biryani", not the whole sentence). Turn wishes into filters: \
+1. search_restaurants with short English words ("chicken biryani", not the whole sentence). Menus are in English, so \
+translate first. Turn wishes into filters: \
 spicy = min_spice 3, mild or light = max_spice 2, cheap = sort_by price, quick = sort_by eta.
 2. Pick the best match yourself and call add_to_cart. Always use a dish_id from a result, never a name.
 3. Call preview_order. The system then shows the order to the user and asks for their yes.
