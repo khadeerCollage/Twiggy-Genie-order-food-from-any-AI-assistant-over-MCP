@@ -30,3 +30,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Private Postgres used only by the backend tests
+.pgtest/

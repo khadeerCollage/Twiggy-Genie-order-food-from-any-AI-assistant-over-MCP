@@ -14,5 +14,3 @@ services:
     envVars:
       - key: TWIGGY_DATABASE_URL
         sync: false # typed in the Render dashboard, never stored here
-      - key: TWIGGY_PROBE_TOKEN
-        sync: false # same

@@ -12,8 +12,5 @@ class Settings(BaseSettings):
     # TWIGGY_DATABASE_URL: Neon's connection string, pasted exactly as Neon shows it.
     database_url: str = ""
 
-    # TWIGGY_PROBE_TOKEN: Phase 0 only. Empty means the test token is switched off.
-    probe_token: str = ""
-
 
 settings = Settings()

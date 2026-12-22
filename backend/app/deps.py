@@ -1,0 +1,35 @@
+"""Who is making this request?"""
+
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_db
+from app.models import User
+from app.services.users import find_user_by_token
+
+SESSION_COOKIE = "twiggy_session"
+
+Db = Annotated[AsyncSession, Depends(get_db)]
+
+
+def request_token(request: Request) -> str | None:
+    """A bearer token if there is one, otherwise the website's login cookie."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and token:
+        return token.strip()
+    return request.cookies.get(SESSION_COOKIE)
+
+
+async def current_user(request: Request, db: Db) -> User:
+    token = request_token(request)
+    user = await find_user_by_token(db, token) if token else None
+    if user is None:
+        raise HTTPException(401, "Please log in.")
+    return user
+
+
+# Every private route takes this, so the user always comes from the token and
+# never from an id that the client sends.
+CurrentUser = Annotated[User, Depends(current_user)]

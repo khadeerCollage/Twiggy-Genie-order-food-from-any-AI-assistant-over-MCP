@@ -5,3 +5,4 @@ mcp==2.4.0
 pydantic-settings==2.16.4
 SQLAlchemy[asyncio]==2.1.10
 asyncpg==0.32.0
+argon2-cffi==25.1.0

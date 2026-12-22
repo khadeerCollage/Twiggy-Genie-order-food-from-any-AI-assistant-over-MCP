@@ -1,0 +1,47 @@
+"""Search and menus for the website."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from app.deps import CurrentUser, Db
+from app.schemas import Id, MenuResult, SearchResult
+from app.services import catalogue
+
+router = APIRouter(prefix="/api")
+
+
+@router.get("/restaurants")
+async def search_restaurants(
+    user: CurrentUser,
+    db: Db,
+    query: Annotated[str | None, Query(max_length=100)] = None,
+    cuisine: str | None = None,
+    veg_only: bool = False,
+    max_price: int | None = None,
+    min_rating: float | None = None,
+    max_eta_minutes: int | None = None,
+    min_spice: int | None = None,
+    max_spice: int | None = None,
+    sort_by: catalogue.SortBy = "rating",
+    limit: Annotated[int, Query(ge=1, le=20)] = 10,
+) -> SearchResult:
+    return await catalogue.search(
+        db,
+        user.id,
+        query=query,
+        cuisine=cuisine,
+        veg_only=veg_only,
+        max_price=max_price,
+        min_rating=min_rating,
+        max_eta_minutes=max_eta_minutes,
+        min_spice=min_spice,
+        max_spice=max_spice,
+        sort_by=sort_by,
+        limit=limit,
+    )
+
+
+@router.get("/restaurants/{restaurant_id}/menu")
+async def read_menu(restaurant_id: Id, user: CurrentUser, db: Db) -> MenuResult:
+    return await catalogue.get_menu(db, user.id, restaurant_id)

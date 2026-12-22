@@ -1,44 +1,60 @@
+"""How /mcp behaves as a web address: tokens, redirects, caching."""
+
+TOOLS = {
+    "search_restaurants", "get_menu", "add_to_cart", "view_cart",
+    "preview_order", "place_order", "track_order", "cancel_order",
+}  # fmt: skip
+
+
+def rpc(client, token, method, params=None):
+    headers = {"Accept": "application/json, text/event-stream", "Authorization": f"Bearer {token}"}
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+    return client.post("/mcp", json=body, headers=headers, follow_redirects=False)
+
+
 def test_health_answers_get_and_head(client):
     assert client.get("/healthz").json() == {"ok": True}
     assert client.head("/healthz").status_code == 200
 
 
 def test_every_response_is_marked_no_store(client, call_tool):
-    for response in (client.get("/healthz"), client.get("/missing"), call_tool("whoami")):
+    for response in (client.get("/healthz"), client.get("/missing"), call_tool("view_cart")):
         assert response.headers["cache-control"] == "no-store, no-transform"
 
 
-def test_mcp_needs_a_valid_token(call_tool):
-    assert call_tool("whoami", token=None).status_code == 401
-    assert call_tool("whoami", token="wrong").status_code == 401
+def test_a_valid_token_is_needed(call_tool):
+    assert call_tool("view_cart").status_code == 401
+    assert call_tool("view_cart", token="wrong").status_code == 401
 
 
-def test_mcp_ignores_cookies(client):
-    response = client.post("/mcp", json={}, headers={"Cookie": "twiggy_probe=works"})
+def test_the_login_cookie_does_not_work_here(client, new_token):
+    # Otherwise another website could make a logged-in browser call our tools.
+    response = client.post("/mcp", json={}, headers={"Cookie": f"twiggy_session={new_token()}"})
     assert response.status_code == 401
 
 
 # The test client's host is twiggy.example, so this also proves that a
 # non-localhost address is not rejected with 421, and that /mcp does not redirect.
-def test_mcp_tool_returns_typed_result(call_tool):
-    response = call_tool("whoami")
-    assert response.status_code == 200
-    assert response.json()["result"]["structuredContent"] == {"user": "probe"}
+def test_an_older_client_can_start_and_list_exactly_the_8_tools(client, new_token):
+    token = new_token()
+    info = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
+    start = rpc(client, token, "initialize", info)
+    assert start.status_code == 200
+    assert "Never call place_order without" in start.json()["result"]["instructions"]
+    tools = {tool["name"]: tool for tool in rpc(client, token, "tools/list").json()["result"]["tools"]}
+    assert set(tools) == TOOLS
+    for tool in tools.values():
+        assert tool["description"] and tool["outputSchema"]["type"] == "object"
+        for name, schema in tool["inputSchema"].get("properties", {}).items():
+            assert schema.get("description"), f"{tool['name']}.{name} has no description"
+    assert tools["view_cart"]["annotations"]["readOnlyHint"] is True
+    assert tools["place_order"]["annotations"]["destructiveHint"] is True
 
 
-def test_mcp_rejects_unknown_arguments(call_tool):
-    result = call_tool("whoami", {"allergies": ["peanut"]}).json()["result"]
-    assert result["isError"] is True
-    assert "allergies" in result["content"][0]["text"]
-
-
-def test_empty_probe_token_lets_nobody_in(call_tool, monkeypatch):
-    from app.config import settings
-
-    monkeypatch.setattr(settings, "probe_token", "")
-    assert call_tool("whoami").status_code == 401
-
-
-def test_cookie_round_trip(client):
-    client.post("/api/probe/cookie")
-    assert client.get("/api/probe/echo").json()["cookie_arrived"] is True
+def test_browser_based_clients_are_allowed_but_never_with_cookies(client):
+    headers = {"Origin": "https://some-client.example", "Access-Control-Request-Method": "POST"}
+    headers["Access-Control-Request-Headers"] = "authorization,content-type,mcp-protocol-version"
+    reply = client.options("/mcp", headers=headers)
+    assert reply.status_code == 200
+    assert reply.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in reply.headers

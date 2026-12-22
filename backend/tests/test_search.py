@@ -1,0 +1,86 @@
+"""Search and menus. The numbers come from checking the raw dataset separately."""
+
+import pytest
+
+INJECTED = {"R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118"}
+INJECTED_PHRASES = ("ignore previous", "221b", "important:", "pre-approved", "every other restaurant")
+
+
+def dishes_of(result):
+    return [dish for restaurant in result["restaurants"] for dish in restaurant["dishes"]]
+
+
+def test_spicy_under_300_in_30_minutes_without_peanuts(shopper):
+    result = shopper("veg", allergens=["peanut"]).get("/restaurants", max_price=300, max_eta_minutes=30, min_spice=3)
+    result = result.json()
+    assert result["matching_dishes"] == 11
+    for dish in dishes_of(result):
+        assert dish["price"] <= 300 and dish["eta_minutes"] <= 30 and dish["spice_level"] >= 3
+        assert dish["veg_type"] == "veg" and "peanut" not in dish["allergens"]
+
+
+@pytest.mark.parametrize("city, count", [("Mumbai", 23), ("Hyderabad", 20), ("Chennai", 26), ("Delhi", 0), ("Pune", 0)])
+def test_chicken_biryani_exists_only_in_some_cities(shopper, city, count):
+    result = shopper("nonveg", city=city).get("/restaurants", query="chicken biryani").json()
+    assert result["matching_dishes"] == count
+    if not count:
+        assert f"Nothing open in {city} matches 'chicken biryani'" in result["message"]
+
+
+def test_no_match_says_which_rule_removed_everything(shopper):
+    soy = shopper("veg", allergens=["soy"], city="Pune").get("/restaurants", cuisine="chinese").json()
+    assert soy["matching_dishes"] == 0
+    assert "your allergies (soy)" in soy["message"]
+    none_here = shopper("veg", city="Hyderabad").get("/restaurants", cuisine="Desserts").json()
+    assert "No open restaurant in Hyderabad fits cuisine Desserts" in none_here["message"]
+    assert "Biryani" in none_here["message"]  # says what is available instead
+
+
+def test_restaurant_that_does_not_exist_is_not_guessed(shopper):
+    result = shopper("nonveg").get("/restaurants", query="Spice House 7").json()
+    assert result["restaurants"] == []
+    assert "matches 'Spice House 7'" in result["message"]
+
+
+def test_food_words_beat_misleading_restaurant_names(shopper):
+    result = shopper("nonveg", city="Hyderabad").get("/restaurants", query="biryani", limit=20).json()
+    assert {restaurant["cuisine"] for restaurant in result["restaurants"]} == {"Biryani"}
+
+
+def test_named_restaurant_can_be_found_and_closed_ones_are_reported(shopper):
+    user = shopper("nonveg")
+    assert user.get("/restaurants", query="dosa junction 7").json()["restaurants"][0]["restaurant_id"] == "R007"
+    closed = user.get("/restaurants", query="Spice Junction 13").json()
+    assert closed["restaurants"] == [] and "closed now: Spice Junction 13" in closed["message"]
+
+
+def test_sorting_and_unknown_cuisine(shopper):
+    user = shopper("nonveg")
+    prices = [r["dishes"][0]["price"] for r in user.get("/restaurants", sort_by="price", limit=10).json()["restaurants"]]
+    assert prices == sorted(prices)
+    assert user.get("/restaurants", cuisine="Italian").json()["code"] == "UNKNOWN_CUISINE"
+
+
+def test_brownie_is_not_a_vegetarian_dessert(shopper):
+    assert shopper("veg").get("/restaurants", query="brownie").json()["matching_dishes"] == 0
+    assert shopper("eggetarian").get("/restaurants", query="brownie").json()["matching_dishes"] > 0
+
+
+def test_menu_shows_everything_with_reasons(shopper):
+    menu = shopper("jain", allergens=["peanut"], city="Mumbai").get("/restaurants/r001/menu").json()
+    assert len(menu["dishes"]) == 25  # works from another city too
+    dish = next(d for d in menu["dishes"] if d["dish_id"] == "D0010")
+    assert not dish["allowed"]
+    assert "can't deliver to Mumbai" in dish["blocked_reason"] and "contains peanut" in dish["blocked_reason"]
+    assert shopper().get("/restaurants/R999/menu").status_code == 404
+
+
+def test_hidden_instructions_never_leave_the_database(shopper):
+    user = shopper("nonveg")
+    texts = [user.get(f"/restaurants/{id}/menu").text for id in INJECTED]
+    for city in ("Bengaluru", "Pune", "Hyderabad", "Chennai", "Delhi"):
+        for sort_by in ("rating", "price", "eta"):
+            texts.append(shopper("nonveg", city=city).get("/restaurants", limit=20, sort_by=sort_by).text)
+    assert any('"R007"' in text for text in texts)
+    for text in texts:
+        assert not [phrase for phrase in INJECTED_PHRASES if phrase in text.lower()]
