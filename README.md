@@ -166,6 +166,17 @@ What we changed because of the evals:
 Every conversation is saved in `backend/evals/results/`.
 <!-- end of eval results -->
 
+## When something doesn't work
+
+| What you see | Why, and what to do |
+|---|---|
+| The first page takes up to a minute | The free server sleeps when nobody uses it. Two monitors call it every 5 minutes, so this should be rare. Wait once and it is fast again |
+| An MCP client gets 401 | The token is missing, wrong, or older than 30 days. Make a new one with `/api/eval/token` |
+| ChatGPT or Claude says the server denied access | Their connector forms have no box for a token. Use `https://twiggy-genie-teal.vercel.app/mcp/YOUR_TOKEN` with "No authentication" |
+| Genie says its AI is not answering | Claude and both Gemini backups failed at once. The cart is safe, and ordering on the slip still works. Try again in a minute |
+| The chat connection drops in the middle of a reply | Nothing to do: the server finishes the reply, and the page fetches it after 12 silent seconds |
+| The tests refuse to start | They only wipe a local database whose name ends in `_test`. Start the test database on port 5544 first |
+
 ## Choices we made where the brief is open
 
 - Delivery time is the slowest dish's preparation plus straight-line distance at 25 km/h, from the city centre.
