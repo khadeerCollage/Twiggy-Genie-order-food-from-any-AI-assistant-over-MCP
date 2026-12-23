@@ -4,7 +4,8 @@ import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Twiggy Genie",
+  // Each page adds its own name in front, for example "Your orders · Twiggy Genie".
+  title: { default: "Twiggy Genie", template: "%s · Twiggy Genie" },
   description: "Order food by chatting with Genie, or from any AI assistant.",
 };
 
