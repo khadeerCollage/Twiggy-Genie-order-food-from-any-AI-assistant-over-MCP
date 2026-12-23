@@ -22,6 +22,7 @@ from app.agent.prompt import ASK_USER, FINISH_PROPERLY, OFFER_ALTERNATIVES, syst
 from app.db import new_session
 from app.models import User
 from app.services import cart as cart_service
+from app.services.money import rupees
 from app.services.orders import list_orders
 from app.services.suggestions import find_usual
 
@@ -285,11 +286,11 @@ class Genie:
         self.outcome = "unavailable"
         self.say(str(arguments.get("message") or "That isn't available here."), new_paragraph=True)
         if dishes:
-            lines = [f"- {d['name']}, ₹{d['price']}, {d['restaurant_name']} ({d['eta_minutes']} min)" for d in dishes]
+            lines = [f"- {d['name']}, {rupees(d['price'])}, {d['restaurant_name']} ({d['eta_minutes']} min)" for d in dishes]
             # The browser shows these as cards, so the list only goes into the history.
             self.said += "\n\n" + "\n".join(["You could have:", *lines])
             self.emit({"type": "alternatives", "dishes": dishes})
-            self.last_offer = "; ".join(f"{d['name']} ({d['dish_id']}, ₹{d['price']})" for d in dishes)
+            self.last_offer = "; ".join(f"{d['name']} ({d['dish_id']}, {rupees(d['price'])})" for d in dishes)
         return ""
 
     async def preview(self) -> str:
@@ -321,7 +322,7 @@ class Genie:
             order = placed["order"]
             self.outcome = "ordered"
             self.say(
-                f"Done! Order {order['order_id']} from {order['restaurant_name']} is placed: ₹{order['total']}, "
+                f"Done! Order {order['order_id']} from {order['restaurant_name']} is placed: {rupees(order['total'])}, "
                 f"about {order['eta_minutes']} minutes. You can cancel it within 3 minutes."
             )
             self.emit({"type": "order", "order": order})
@@ -340,11 +341,11 @@ class Genie:
 
 def preview_text(preview: dict) -> str:
     cart = preview["cart"]
-    lines = [f"- {item['quantity']} x {item['name']}, ₹{item['line_total']}" for item in cart["items"]]
+    lines = [f"- {item['quantity']} x {item['name']}, {rupees(item['line_total'])}" for item in cart["items"]]
     parts = [
         f"Your order from {cart['restaurant_name']}:",
         *lines,
-        f"Total ₹{cart['total']}, about {cart['eta_minutes']} minutes, to {preview['deliver_to']}.",
+        f"Total {rupees(cart['total'])}, about {cart['eta_minutes']} minutes, to {preview['deliver_to']}.",
         *cart["warnings"],
     ]
     if preview["requires_second_confirmation"]:
@@ -363,9 +364,9 @@ def summarise(name: str, data: dict | None, error: str) -> str:
         return f"{data['restaurant']['name']}: {allowed} of {len(data['dishes'])} dishes suit you."
     if name in ("add_to_cart", "view_cart"):
         count = data["item_count"]
-        return f"{count} {'item' if count == 1 else 'items'} in the cart, ₹{data['total']}."
+        return f"{count} {'item' if count == 1 else 'items'} in the cart, {rupees(data['total'])}."
     if name == "preview_order":
-        return f"Preview ready, ₹{data['cart']['total']}. Nothing ordered yet."
+        return f"Preview ready, {rupees(data['cart']['total'])}. Nothing ordered yet."
     if name == "place_order":
         return data["message"]
     return f"Order {data['order_id']} is {data['status']}."

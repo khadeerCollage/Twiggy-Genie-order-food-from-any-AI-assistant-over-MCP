@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Cart, Dish, Restaurant, User
 from app.schemas import DishOut, MenuDish, MenuResult, RestaurantHit, RestaurantOut, SearchResult
 from app.services.errors import Refusal
+from app.services.money import rupees
 from app.services.eta import eta_minutes
 from app.services.guardrails import FoodRules, allergen_problem, diet_problem, problems_with, strictest
 from app.services.normalise import normalise_allergens, words_of
@@ -242,7 +243,7 @@ async def search(
         name = cuisine_name(cuisine)
         filters.append((f"cuisine {name}", lambda d, r: r.cuisine == name))
     if max_price is not None:
-        filters.append((f"price up to ₹{max_price}", lambda d, r: d.price <= max_price))
+        filters.append((f"price up to {rupees(max_price)}", lambda d, r: d.price <= max_price))
     if min_rating is not None:
         filters.append((f"restaurant rating {min_rating} or more", lambda d, r: r.rating >= min_rating))
     if only_nonveg:

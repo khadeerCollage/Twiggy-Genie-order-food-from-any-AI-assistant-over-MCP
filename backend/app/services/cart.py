@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MAX_QUANTITY, Cart, CartItem, Confirmation, Dish, Restaurant, User
 from app.schemas import CartLine, CartOut, PreviewOut
 from app.services.errors import Refusal
+from app.services.money import rupees
 from app.services.eta import eta_minutes
 from app.services.guardrails import FoodRules, problems_with, strictest
 
@@ -201,9 +202,9 @@ async def save_change(db: AsyncSession, user: User, cart: Cart) -> CartOut:
 def second_yes_reasons(user: User, total: int) -> list[str]:
     reasons = []
     if total > BIG_ORDER:
-        reasons.append(f"The total ₹{total} is above ₹{BIG_ORDER}.")
+        reasons.append(f"The total {rupees(total)} is above {rupees(BIG_ORDER)}.")
     if user.budget is not None and total > user.budget:
-        reasons.append(f"The total ₹{total} is over your budget of ₹{user.budget}.")
+        reasons.append(f"The total {rupees(total)} is over your budget of {rupees(user.budget)}.")
     return reasons
 
 
@@ -241,7 +242,7 @@ async def preview_order(db: AsyncSession, user_id: int, max_total: int | None = 
     check_orderable(user, cart, lines)
     total = total_of(lines)
     if max_total is not None and total > max_total:
-        raise Refusal("OVER_LIMIT", f"The total is ₹{total}, above the ₹{max_total} the user asked for. Change the cart.")
+        raise Refusal("OVER_LIMIT", f"The total is {rupees(total)}, above the {rupees(max_total)} the user asked for. Change the cart.")
 
     # If the user was already asked a second time for this same cart, keep that
     # id. Otherwise an AI that previews again would be asked again, forever.

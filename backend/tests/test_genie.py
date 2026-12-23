@@ -114,7 +114,7 @@ def test_big_order_needs_a_yes_in_two_separate_messages(talk):
     user = talk()
     user.say("6 dosas", [("add_to_cart", {"dish_id": "D0001", "quantity": 6})], [PREVIEW])
     first = user.say("yes")
-    assert first.outcome == "preview" and "above ₹2000" in first.text and user.orders() == []
+    assert first.outcome == "preview" and "above ₹2,000" in first.text and user.orders() == []
     assert first.tools == ["place_order"]  # only once per message
     assert user.say("yes").outcome == "ordered"
 

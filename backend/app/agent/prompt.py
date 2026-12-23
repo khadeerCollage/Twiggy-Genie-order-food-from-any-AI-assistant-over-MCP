@@ -4,6 +4,7 @@ from datetime import datetime
 
 from app.agent.memory import TurnStart
 from app.schemas import CartOut, OrderOut, Suggestion
+from app.services.money import rupees
 from app.services.suggestions import INDIA, meal_at
 
 RULES = """\
@@ -90,8 +91,8 @@ def system_prompt(
     latest: OrderOut | None,
 ) -> str:
     """The rules, plus the facts as they are right now, so the AI never has to remember them."""
-    lines = [f"- {i.quantity} x {i.name} ({i.dish_id}), spice {i.spice_level}, ₹{i.line_total}" for i in cart.items]
-    place = f"from {cart.restaurant_name} ({cart.restaurant_id}), total ₹{cart.total}:"
+    lines = [f"- {i.quantity} x {i.name} ({i.dish_id}), spice {i.spice_level}, {rupees(i.line_total)}" for i in cart.items]
+    place = f"from {cart.restaurant_name} ({cart.restaurant_id}), total {rupees(cart.total)}:"
     contents = "\n".join([place, *lines]) if lines else "empty"
     now = datetime.now(INDIA)
     habits = [f"{d.name} ({d.dish_id}) from {d.restaurant_name}, ordered {d.times_ordered} times" for d in usual]
@@ -106,8 +107,8 @@ def system_prompt(
         f"City: {city}",
         f"Diet: {cart.diet}",
         f"Allergies: {', '.join(cart.allergens_kept_out) or 'none'}",
-        f"Usual budget: {f'₹{budget}' if budget else 'none'}",
-        f"Limit for this order: {f'₹{before.price_limit}' if before.price_limit else 'none'}",
+        f"Usual budget: {rupees(budget) if budget else 'none'}",
+        f"Limit for this order: {rupees(before.price_limit) if before.price_limit else 'none'}",
         f"Dishes you offered in your last message: {before.last_offer or 'none'}",
         f"Latest order: {order}",
         f"Cart: {contents}",
