@@ -37,4 +37,6 @@ async def main() -> None:
         await engine.dispose()
 
 
-asyncio.run(main())
+# Only when run as a script, never when another file imports this one.
+if __name__ == "__main__":
+    asyncio.run(main())
