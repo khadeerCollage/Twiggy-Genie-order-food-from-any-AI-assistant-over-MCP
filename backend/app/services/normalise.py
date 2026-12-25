@@ -83,6 +83,10 @@ def words_of(text: str) -> list[str]:
 def _singular(word: str) -> str:
     if word.endswith("ies") and len(word) > 4:
         return word[:-3] + "y"
+    if word.endswith("ie") and len(word) > 4:  # "brownie" like "brownies"
+        return word[:-2] + "y"
+    if word.endswith(("ches", "shes", "xes", "sses")) and len(word) > 4:  # "dishes" -> "dish"
+        return word[:-2]
     if word.endswith("s") and not word.endswith("ss") and len(word) > 3:
         return word[:-1]
     return word

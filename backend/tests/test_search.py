@@ -133,3 +133,30 @@ def test_one_word_never_matches_a_restaurant_name(assistant):
 def test_other_scripts_get_a_useful_hint(assistant):
     message = assistant().ask("search_restaurants", query="మసాలా దోశ")["message"]
     assert "Menus are written in English" in message and "search again" in message
+
+
+@pytest.mark.parametrize("query", ["veg dishes", "spicy dishes", "paneer dishes", "dishes under 200", "veg options", "brownies"])
+def test_plural_words_still_find_food(shopper, query):
+    result = shopper("nonveg").get("/restaurants", query=query).json()  # brownies have egg
+    assert result["matching_dishes"] > 0, result["message"]
+
+
+@pytest.mark.parametrize(
+    "query, restaurant",
+    [
+        ("veg Desi Cafe 55", "Desi Cafe 55"),
+        ("Desi Cafe 55 under 300", "Desi Cafe 55"),
+        ("cheap Dosa Junction 97", "Dosa Junction 97"),
+        ("kadai paneer at Dosa Junction 97", "Dosa Junction 97"),
+    ],
+)
+def test_a_restaurant_name_with_wishes_around_it(shopper, query, restaurant):
+    result = shopper("veg").get("/restaurants", query=query).json()
+    assert result["matching_dishes"] > 0, result["message"]
+    assert {found["name"] for found in result["restaurants"]} == {restaurant}
+
+
+def test_at_without_a_restaurant_is_not_a_place(shopper):
+    result = shopper("veg").get("/restaurants", query="paneer at 8").json()
+    assert result["matching_dishes"] > 0, result["message"]
+    assert all("paneer" in dish["name"].lower() for dish in dishes_of(result))

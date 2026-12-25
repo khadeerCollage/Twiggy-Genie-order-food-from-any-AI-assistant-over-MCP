@@ -98,8 +98,8 @@ WISHES = {
 }
 SAME_AS = {"sweet": "dessert", "biriyani": "biryani", "briyani": "biryani", "idly": "idli", "dosai": "dosa"}
 EMPTY_WORDS = set(
-    "a an and any around best breakfast can deliver dinner dish eat extra find food for from get give good have i in "
-    "item like lunch me meal menu my near nearby need nice now of one or order people person please popular pure "
+    "a an and any around at best breakfast can deliver dinner dish eat extra find food for from get give good have i in "
+    "item like lunch me meal menu my near nearby need nice now of one option or order people person please popular pure "
     "restaurant show snack some something special tasty the there to today tonight two very want with you".split()
 )
 ALLERGEN_FREE = re.compile(r"\b(?:(tree|shell)[ -])?(\w+)[ -]free\b", re.IGNORECASE)
@@ -113,9 +113,11 @@ class ReadQuery:
     words: str  # what is left to look for in names
     filters: dict  # what we understood as a filter instead
     place: str | None  # "masala dosa from Chaat Hub 1" -> "Chaat Hub 1"
+    rest: str = ""  # the query without filters, to look for a restaurant name
+    place_is_firm: bool = True  # "from" names a place; "at" may not: "dinner at 8"
 
 
-def read_query(query: str) -> ReadQuery:
+def read_query(query: str, at_is_place: bool = True) -> ReadQuery:
     """Split "spicy paneer under 300 from Chaat Hub 1" into its parts."""
     text, filters = query, {}
     # "Gluten free" is an allergy and "non-veg" is one word, so whole phrases go first.
@@ -137,11 +139,16 @@ def read_query(query: str) -> ReadQuery:
     if limit:
         filters["max_price"] = limit
     food, _, place = text.partition(" from ")
+    firm = bool(place)
+    if not place and at_is_place:
+        food, _, place = text.partition(" at ")
     words = [SAME_AS.get(word, word) for word in words_of(food)]
     for word in words:
         filters = {**WISHES.get(word, {}), **filters}  # the phrases above win
     left = [word for word in words if word not in WISHES and word not in EMPTY_WORDS and not word.isdigit()]
-    return ReadQuery(" ".join(left), filters, place.strip() or None)
+    # "veg Desi Cafe 55 under 300": the restaurant is "Desi Cafe 55".
+    rest = " ".join(word for word in words_of(text) if word not in WISHES)
+    return ReadQuery(" ".join(left), filters, place.strip() or None, rest, firm)
 
 
 def restaurant_words(query: str) -> str:
@@ -210,8 +217,10 @@ async def search(
     name_words = ""
     if query and words_of(query):
         read = read_query(query)
-        name_words = read.words
         at_place = match_restaurant(rows, restaurant_words(read.place)) if read.place else []
+        if read.place and not at_place and not read.place_is_firm:
+            read = read_query(query, at_is_place=False)  # "dinner at 8" names no restaurant
+        name_words = read.words
         within = at_place or ([] if read.place else rows)  # a place we don't know must not be ignored
         matched = match_food(within, query) if name_words else []
         if not matched:
@@ -225,7 +234,7 @@ async def search(
             only_nonveg = "only_nonveg" in wishes
             avoid_allergens = [*avoid_allergens, *wishes.get("avoid_allergens", [])]
             diet = strictest(diet, wishes.get("diet")) if diet or "diet" in wishes else None
-        rows = matched or match_restaurant(rows, restaurant_words(query))
+        rows = matched or match_restaurant(rows, restaurant_words(query)) or match_restaurant(rows, restaurant_words(read.rest))
 
     asked_diet = strictest(diet, "veg" if veg_only else "nonveg")
     rules = FoodRules.for_user(user, cart, allergens=avoid_allergens, diet=asked_diet)
