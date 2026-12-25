@@ -43,4 +43,6 @@ def is_clear_yes(message: str) -> bool:
     words = text.split()
     if text in YES_PHRASES:
         return True
-    return any(word in YES_WORDS for word in words) and all(word in YES_WORDS | EXTRA_WORDS for word in words)
+    # "please go ahead" and "looks good, place it" are a yes too, if no other word comes with them.
+    says_yes = any(word in YES_WORDS for word in words) or any(f" {phrase} " in f" {text} " for phrase in YES_PHRASES)
+    return says_yes and all(word in YES_WORDS | EXTRA_WORDS for word in words)

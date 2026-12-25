@@ -7,10 +7,12 @@ NUMBER = r"(?P<number>\d[\d,]*+)\s*(?P<thousand>k\b)?\s*(?:/-|rs\b\.?|₹|rupees
 # "Under 30 minutes" and "300 each" are not limits on the whole order.
 NOT_MONEY = r"(?!\s*(?:-|min|km|kilomet|cal|kcal|g\b|gram|hour|hr|%|star|rating|people|person|per\b|each))"
 LIMIT_BEFORE = re.compile(
-    r"\b(?:under|below|within|less than|up ?to|max(?:imum)?|at most|(?:not|no) more than|spend|make it|"
+    r"\b(?:under|below|within|less than|cheaper than|up ?to|max(?:imum)?|at most|(?:not|no) more than|"
+    r"(?:not|never) (?:over|above|exceed(?:ing)?)|(?:don'?t|do not|won'?t|not)(?: want to| wanna)? spend more than|"
+    r"spend|make it|"
     r"(?:budget|limit)(?: is| of| to)?)\s*" + MONEY + NUMBER + NOT_MONEY
 )  # fmt: skip
-LIMIT_AFTER = re.compile(NUMBER + r"(?:ke andar|ke under|se kam|se zyada nahi|lopu|max\b|or less|budget|is (?:ok|okay|fine))")
+LIMIT_AFTER = re.compile(NUMBER + r"(?:ke andar|ke under|se kam|se zyada nahi|lopu|max\b|or less|or under|or below|budget|is (?:ok|okay|fine))")
 NO_LIMIT = re.compile(
     r"\b(?:no (?:price |budget )?limit|any price|price (?:doesn'?t|does not) matter|anyway|"
     r"(?:ignore|forget|remove|drop) (?:the |my )?(?:price |budget )?(?:limit|budget|price))\b"

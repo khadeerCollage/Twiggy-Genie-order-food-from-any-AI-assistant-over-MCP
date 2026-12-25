@@ -10,10 +10,12 @@ from scripts.seed import load
 
 YES = """yes|Yes!|YES please|y|yep|ok|Okay.|sure|confirm|go ahead|yes, go ahead|place the order|Yes, place the order.
 yes do it|looks good|ok looks good|perfect, yes|haan|haan ji|haan kar do|theek hai|order kar do|avunu|sare|avunu, order cheyyi
-हाँ|ठीक है|అవును|సరే|👍|Yes, place my order|yes, I confirm|yes please 🙏|yes…|haan kardo|let's go ahead, yes|👍🏽"""
+हाँ|ठीक है|అవును|సరే|👍|Yes, place my order|yes, I confirm|yes please 🙏|yes…|haan kardo|let's go ahead, yes|👍🏽|go ahead please|please go ahead|place it please|looks good, place it
+sounds good, go ahead|place my order please"""
 NOT_YES = """no|no wait|yes but make it two|yes, no onions|ok what about dessert|yes?|ok?|don't place the order|not yet|please
 yes add a naan|yes 2|make it two|cancel|yes and no|the order|thanks|good|okay cancel it|haan lekin do kar do|yes to the dosa only||is this ok|is it ok
-haan do kar do|haan do|ok do kar do|ha ha|ok thanks|yes for two|yes the other one"""
+haan do kar do|haan do|ok do kar do|ha ha|ok thanks|yes for two|yes the other one|don't go ahead|go ahead and add a naan
+place it for two|looks good but no onions"""
 
 
 @pytest.mark.parametrize("message", [m for line in YES.split("\n") for m in line.split("|")])
@@ -119,6 +121,13 @@ def test_diets(message, expected):
         ("my limit is 400", 400),
         ("ok make it 400", 400),
         ("fine, 343 is ok", 343),
+        ("i don't want to spend more than 400", 400),
+        ("not over 400", 400),
+        ("never above 400", 400),
+        ("400 or under", 400),
+        ("cheaper than 400", 400),
+        ("i want to spend more than 400", None),
+        ("not over 30 minutes", None),
         ("make it 2", None),
         ("arrives in under 30 minutes", None),
         ("within 100 minutes", None),
