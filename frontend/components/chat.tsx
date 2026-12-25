@@ -7,6 +7,8 @@ import { LANGUAGES, useListening, useSpeaking } from "@/lib/use-voice";
 import { DishList } from "./dish-list";
 import { Suggestions } from "./suggestions";
 
+const MAX_LENGTH = 1000; // the server's limit for one message
+
 const TOOL_LABELS: Record<string, string> = {
   search_restaurants: "Searched restaurants",
   get_menu: "Read a menu",
@@ -46,7 +48,8 @@ export function Chat({
   const [language, setLanguage] = useState(LANGUAGES[0].code);
   const [readAloud, setReadAloud] = useState(false);
   const beforeSpeech = useRef(""); // what was typed before speaking, so speech adds to it
-  const listening = useListening((text) => setDraft(`${beforeSpeech.current} ${text}`.trim()));
+  // Speech can run past the box's limit, which the server would refuse.
+  const listening = useListening((text) => setDraft(`${beforeSpeech.current} ${text}`.trim().slice(0, MAX_LENGTH)));
   const { supported: canSpeak, speak, silence } = useSpeaking();
   const wasBusy = useRef(false);
 
@@ -122,7 +125,7 @@ export function Chat({
           ref={input}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          maxLength={1000}
+          maxLength={MAX_LENGTH}
           autoComplete="off"
           placeholder={waitingForYes ? "Say yes, or what to change" : "What do you feel like eating?"}
           className="field min-w-0 flex-1"

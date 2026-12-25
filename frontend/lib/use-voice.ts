@@ -109,10 +109,11 @@ export function useSpeaking() {
   return { supported, speak, silence };
 }
 
-/** "- 2 x Masala Dosa, ₹544" sounds better as "2 Masala Dosa, 544 rupees". */
+/** "- 2 x Masala Dosa, ₹1,544" sounds better as "2 Masala Dosa, 1544 rupees". */
 export const forSpeech = (text: string) =>
   text
     .replace(/^- /gm, "")
     .replace(/(\d+) x /g, "$1 ")
     .replaceAll("**", "")
-    .replace(/₹(\d[\d,]*\d|\d)/g, "$1 rupees");
+    // Without the commas: "1,23,456" in Indian grouping confuses some voices.
+    .replace(/₹(\d[\d,]*\d|\d)/g, (_, amount: string) => `${amount.replaceAll(",", "")} rupees`);
