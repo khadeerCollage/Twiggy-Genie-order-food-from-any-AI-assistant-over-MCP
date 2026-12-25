@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FoodFields, readFood } from "@/components/profile-form";
 import { VegMark } from "@/components/veg-mark";
 import { api, errorText, rupees } from "@/lib/api";
@@ -29,12 +29,31 @@ export default function GroupPage() {
     }
   }
 
-  async function join(event: React.FormEvent<HTMLFormElement>) {
+  async function enter(me: Friend) {
+    if (await run(() => api<GroupMenu>(`/group/${code}/menu`, "POST", me))) {
+      setFriend(me);
+      localStorage.setItem(friendKey(code), JSON.stringify(me));
+    }
+  }
+
+  function join(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const me = { person_id: myId(code), name: String(form.get("name")), ...readFood(form) };
-    if (await run(() => api<GroupMenu>(`/group/${code}/menu`, "POST", me))) setFriend(me);
+    enter({ person_id: myId(code), name: String(form.get("name")), ...readFood(form) });
   }
+
+  // A reload opens the menu again without the form, and coming back to the tab
+  // shows the latest: the host may have removed a dish or placed the order.
+  useEffect(() => {
+    const me = rememberedFriend(code);
+    const reopen = () => {
+      if (me && document.visibilityState === "visible") enter(me);
+    };
+    reopen();
+    document.addEventListener("visibilitychange", reopen);
+    return () => document.removeEventListener("visibilitychange", reopen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
+  }, [code]);
 
   const choose = (dish_id: string, quantity: number) =>
     run(() => api<GroupMenu>(`/group/${code}/items`, "PUT", { friend, dish_id, quantity }));
@@ -134,6 +153,19 @@ function Amount(props: { name: string; value: number; disabled: boolean; onChang
       </button>
     </span>
   );
+}
+
+const friendKey = (code: string) => `twiggy-group-friend-${code}`;
+
+/** What this friend entered last time on this link, if it is still readable. */
+function rememberedFriend(code: string): Friend | null {
+  try {
+    const me = JSON.parse(localStorage.getItem(friendKey(code)) ?? "null");
+    const valid = me && typeof me.name === "string" && typeof me.diet === "string" && Array.isArray(me.allergens);
+    return valid ? { ...me, person_id: myId(code) } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A random name tag for this browser and this order, so a reload keeps your dishes yours. */
